@@ -52,7 +52,8 @@
     followIntervalMs: 250,
     followCooldownMinMs: 120000,
     followCooldownMaxMs: 120000,
-    followMaxFollowers: 2000,
+    followRegion: 'all',
+  followMaxFollowers: 2000,
     followMaxFollowing: 2000,
     followMinRatioPercent: 85,
     unfollowMaxPerRun: 50,
@@ -4934,12 +4935,28 @@
     const ratioRaw = Number(settings.followMinRatioPercent);
     const minRatioPercent = Number.isFinite(ratioRaw) && ratioRaw >= 0
       ? Math.min(1000, ratioRaw) : 80;
-    return { maxFollowers, maxFollowing, minRatioPercent, minRatio: minRatioPercent / 100 };
+    const region = ['all', 'zh', 'ja', 'en'].includes(settings.followRegion) ? settings.followRegion : 'all';
+    return { maxFollowers, maxFollowing, minRatioPercent, minRatio: minRatioPercent / 100, region };
+  }
+
+  function followRegionOf(profile) {
+    const language = String(profile?.language || '').toLowerCase();
+    if (/^zh(?:[-_]|$)/.test(language)) return 'zh';
+    if (/^ja(?:[-_]|$)/.test(language)) return 'ja';
+    if (/^en(?:[-_]|$)/.test(language)) return 'en';
+    const sample = `${profile?.name || ''} ${profile?.description || ''}`;
+    if (/[\u3040-\u30ff\u31f0-\u31ff]/u.test(sample)) return 'ja';
+    const cjkCount = (sample.match(/[\u3400-\u9fff]/gu) || []).length;
+    const latinCount = (sample.match(/[A-Za-z]/gu) || []).length;
+    if (cjkCount > latinCount) return 'zh';
+    if (latinCount > 0) return 'en';
+    return '';
   }
 
   function followFilterSummary() {
-    const { maxFollowers, maxFollowing, minRatioPercent } = followFilters();
-    return `蓝 V、粉丝 < ${maxFollowers}、关注数 ≤ ${maxFollowing} 且 ≥ 粉丝的 ${minRatioPercent}%`;
+    const { maxFollowers, maxFollowing, minRatioPercent, region } = followFilters();
+    const regionLabel = { all: '全部地区', zh: '中文', ja: '日文', en: '英文' }[region];
+    return `${regionLabel}、蓝 V、粉丝 < ${maxFollowers}、关注数 ≤ ${maxFollowing} 且 ≥ 粉丝的 ${minRatioPercent}%`;
   }
 
   function validHandle(value) {
@@ -4955,6 +4972,13 @@
     }
     if (profile.protected) return { ok: false, reason: 'protected', log: '受保护账号无法自动关注' };
     const filters = followFilters();
+    if (filters.region !== 'all') {
+      const candidateRegion = followRegionOf(profile);
+      if (candidateRegion !== filters.region) {
+        const name = { zh: '中文', ja: '日文', en: '英文' }[candidateRegion] || '无法识别';
+        return { ok: false, reason: 'region-mismatch', log: `博主语言为${name}，不符合${filters.region}地区筛选` };
+      }
+    }
     const followers = Number(profile.followers);
     const following = Number(profile.following);
     if (!Number.isFinite(followers) || !Number.isFinite(following) || followers < 1) {
