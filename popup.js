@@ -23,7 +23,7 @@ const DEFAULTS = {
   aiSelectedPromptId: 'default',
   aiTemporaryChat: true,
   replyLanguageMode: 'auto',
-  replyPostLanguage: 'auto',
+  replyPostLanguage: ['auto'],
   aiReplyCount: 5,
   uiFontScale: 1.2,
   autoLike: false,
@@ -31,7 +31,6 @@ const DEFAULTS = {
   dailyLikeLimit: 100,
   dailyReplyLimit: 50,
   fullReplyPerRunLimit: 10,
-  chineseOnly: true,
   afterReplyLikeWaitMinMs: 2000,
   afterReplyLikeWaitMaxMs: 5000,
   enterPostWaitMinMs: 8000,
@@ -46,7 +45,7 @@ const DEFAULTS = {
   followIntervalMs: 250,
   followCooldownMinMs: 120000,
   followCooldownMaxMs: 120000,
-  followRegion: 'all',
+  followRegion: ['zh', 'ja', 'en'],
   followMaxFollowers: 2000,
   followMaxFollowing: 2000,
   followMinRatioPercent: 85,
@@ -82,6 +81,15 @@ const POPUP_FONT_SIZES = [8, 9, 10, 11, 12, 13, 16, 18, 21];
 const darkScheme = window.matchMedia?.('(prefers-color-scheme: dark)') || null;
 
 const $ = (id) => document.getElementById(id);
+const REPLY_POST_LANGUAGES = ['en', 'zh', 'ja', 'other'];
+const FOLLOW_REGION_LANGUAGES = ['zh', 'ja', 'en'];
+
+function normalizeSelection(raw, allowed, fallback, legacyAll = fallback) {
+  if (Array.isArray(raw)) return raw.filter((value) => allowed.includes(value));
+  if (raw === 'all') return legacyAll.slice();
+  if (allowed.includes(raw)) return [raw];
+  return fallback.slice();
+}
 
 function normalizedFontScale(value = settings.uiFontScale) {
   const scale = Number(value);
@@ -286,10 +294,12 @@ function fillForm() {
   setValue('system-prompt', settings.aiSysPrompt);
   setValue('temporary-chat', settings.aiTemporaryChat);
   setValue('reply-language-mode', settings.replyLanguageMode || 'auto');
-  setValue('reply-post-language', settings.replyPostLanguage || 'auto');
+  const postLanguages = normalizeSelection(settings.replyPostLanguage, ['auto', ...REPLY_POST_LANGUAGES], ['auto'], ['auto']);
+  for (const language of ['auto', ...REPLY_POST_LANGUAGES]) {
+    setValue(`reply-post-language-${language}`, postLanguages.includes(language));
+  }
   setValue('auto-like', settings.autoLike);
   setValue('auto-draft', settings.autoReplyDraft);
-  setValue('chinese-only', settings.chineseOnly);
   setValue('daily-like-limit', settings.dailyLikeLimit);
   setValue('daily-reply-limit', settings.dailyReplyLimit);
   setValue('full-reply-per-run-limit', settings.fullReplyPerRunLimit);
@@ -307,7 +317,8 @@ function fillForm() {
   setDurationValue('human-idle-min', settings.humanIdleMinMs, 1000);
   setDurationValue('human-idle-max', settings.humanIdleMaxMs, 1000);
   setValue('auto-follow', settings.autoFollow);
-  setValue('follow-region', settings.followRegion || 'all');
+  const followRegions = normalizeSelection(settings.followRegion, FOLLOW_REGION_LANGUAGES, FOLLOW_REGION_LANGUAGES, FOLLOW_REGION_LANGUAGES);
+  for (const region of FOLLOW_REGION_LANGUAGES) setValue(`follow-region-${region}`, followRegions.includes(region));
   setValue('follow-max-followers', settings.followMaxFollowers);
   setValue('follow-max-following', settings.followMaxFollowing);
   setValue('follow-min-ratio', settings.followMinRatioPercent);
@@ -530,9 +541,8 @@ function buildAutomationPatch() {
   return {
     autoLike: $('auto-like').checked,
     autoReplyDraft: $('auto-draft').checked,
-    chineseOnly: $('chinese-only').checked,
     replyLanguageMode: $('reply-language-mode').value,
-    replyPostLanguage: $('reply-post-language').value,
+    replyPostLanguage: $('reply-post-language-auto').checked ? ['auto'] : REPLY_POST_LANGUAGES.filter((language) => $(`reply-post-language-${language}`).checked),
     dailyLikeLimit: Math.max(1, Math.min(2000, number('daily-like-limit', 100))),
     dailyReplyLimit: Math.max(1, Math.min(2000, number('daily-reply-limit', 50))),
     fullReplyPerRunLimit: Math.max(1, Math.min(2000, Math.round(number('full-reply-per-run-limit', 10)))),
@@ -550,7 +560,7 @@ function buildAutomationPatch() {
     humanIdleMinMs: Math.max(10, seconds('human-idle-min', 300000)),
     humanIdleMaxMs: Math.max(10, seconds('human-idle-max', 600000)),
     autoFollow: $('auto-follow').checked,
-    followRegion: ['all', 'zh', 'ja', 'en'].includes($('follow-region').value) ? $('follow-region').value : 'all',
+    followRegion: FOLLOW_REGION_LANGUAGES.filter((region) => $(`follow-region-${region}`).checked),
     followMaxFollowers: Math.max(1, Math.min(1000000, Math.round(number('follow-max-followers', 2000)))),
     followMaxFollowing: Math.max(1, Math.min(1000000, Math.round(number('follow-max-following', 2000)))),
     followMinRatioPercent: Math.max(0, Math.min(1000, Math.round(number('follow-min-ratio', 85)))),
@@ -655,6 +665,16 @@ function scheduleAutoSave(group, immediate = false) {
 }
 
 function onSettingChanged(id, group, immediate) {
+  if (id.startsWith('reply-post-language-')) {
+    if (id === 'reply-post-language-auto' && $('reply-post-language-auto').checked) {
+      for (const language of REPLY_POST_LANGUAGES) $(`reply-post-language-${language}`).checked = false;
+    } else if (id !== 'reply-post-language-auto' && $(`reply-post-language-${id.slice('reply-post-language-'.length)}`).checked) {
+      $('reply-post-language-auto').checked = false;
+    } else if (id !== 'reply-post-language-auto'
+      && !REPLY_POST_LANGUAGES.some((language) => $(`reply-post-language-${language}`).checked)) {
+      $('reply-post-language-auto').checked = true;
+    }
+  }
   if (group === 'automation') {
     const feedback = $('automation-feedback');
     feedback.hidden = true;
@@ -678,7 +698,7 @@ function onSettingChanged(id, group, immediate) {
 
 const AUTO_SAVE_GROUPS = {
   ai: ['ai-provider', 'ai-model', 'ai-count', 'ai-base-url', 'ollama-url', 'ollama-model', 'ai-key', 'system-prompt', 'prompt-template', 'prompt-text', 'temporary-chat'],
-  automation: ['auto-like', 'auto-draft', 'chinese-only', 'reply-language-mode', 'reply-post-language', 'daily-like-limit', 'daily-reply-limit', 'full-reply-per-run-limit', 'own-handles', 'blocked-user-ids', 'enter-min', 'enter-max', 'after-reply-like-min', 'after-reply-like-max', 'humanize-actions', 'human-action-min', 'human-action-max', 'human-pause-min', 'human-pause-max', 'human-idle-min', 'human-idle-max', 'auto-follow', 'follow-region', 'follow-max-followers', 'follow-max-following', 'follow-min-ratio', 'follow-interval', 'follow-cooldown-min', 'follow-cooldown-max', 'unfollow-max-per-run'],
+  automation: ['auto-like', 'auto-draft', 'reply-language-mode', 'reply-post-language-auto', 'reply-post-language-en', 'reply-post-language-zh', 'reply-post-language-ja', 'reply-post-language-other', 'follow-region-zh', 'follow-region-ja', 'follow-region-en', 'daily-like-limit', 'daily-reply-limit', 'full-reply-per-run-limit', 'own-handles', 'blocked-user-ids', 'enter-min', 'enter-max', 'after-reply-like-min', 'after-reply-like-max', 'humanize-actions', 'human-action-min', 'human-action-max', 'human-pause-min', 'human-pause-max', 'human-idle-min', 'human-idle-max', 'auto-follow', 'follow-max-followers', 'follow-max-following', 'follow-min-ratio', 'follow-interval', 'follow-cooldown-min', 'follow-cooldown-max', 'unfollow-max-per-run'],
   display: ['theme-mode', 'font-scale', 'leaderboard-enabled', 'leaderboard-count', 'stalled-threshold', 'trending-threshold', 'viral-threshold', 'high-reply-rate', 'high-retweet-rate', 'high-like-rate', 'badge-style'],
 };
 
