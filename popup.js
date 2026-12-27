@@ -51,7 +51,7 @@ const DEFAULTS = {
   followMinRatioPercent: 85,
   unfollowMaxPerRun: 50,
   ownHandles: '',
-  blockedUserIds: '',
+  blockedUserIds: 'whyyoutouzhele, SydneyDad1, wangzhian8848, fangshimin, HuXijin_GT, chenping_2018, YMN2018, shenyi_2018, ma_dugong, wangdan1989, wuerkaixi, tengbiao, realcaixia, iguangcheng, shenmacro, zhangjie_2020',
   autoFollow: false,
   leaderboardEnabled: true,
   leaderboardCount: 10,
