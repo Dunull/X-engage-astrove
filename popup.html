@@ -163,6 +163,7 @@
       </div>
       <div class="settings-card automation-card">
         <div class="control-row"><div><strong>自动关注</strong><small>只处理当前已显示的用户卡片，不切换页面</small></div><label class="switch"><input id="auto-follow" type="checkbox" aria-label="自动关注"><span></span></label></div>
+        <label class="field"><span>博主地区</span><small>根据资料语言特征粗略筛选，无法识别的账号会跳过</small><select id="follow-region"><option value="all">全部</option><option value="zh">中文</option><option value="ja">日文</option><option value="en">英文</option></select></label>
         <div class="field-grid follow-fields">
           <label class="field"><span title="粉丝数上限（不含）">粉丝数上限</span><input id="follow-max-followers" type="number" min="1" max="1000000" step="1" placeholder="5000"></label>
           <label class="field"><span title="关注数上限（含）">关注数上限</span><input id="follow-max-following" type="number" min="1" max="1000000" step="1" placeholder="2000"></label>

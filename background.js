@@ -51,6 +51,7 @@ const DEFAULT_SETTINGS = {
   followIntervalMs: 250,
   followCooldownMinMs: 120000,
   followCooldownMaxMs: 120000,
+  followRegion: 'all',
   followMaxFollowers: 2000,
   followMaxFollowing: 2000,
   followMinRatioPercent: 85,
@@ -596,6 +597,8 @@ function normalizeFxProfile(user) {
     verifiedType,
     protected: Boolean(user.protected),
     description: String(user.description || user.raw_description?.text || ''),
+    language: String(user.lang || user.language || ''),
+    location: String(user.location || ''),
     joined: String(user.joined || ''),
   };
 }
