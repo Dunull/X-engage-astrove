@@ -28,7 +28,7 @@
     aiSelectedPromptId: 'default',
     aiTemporaryChat: true,
     replyLanguageMode: 'auto',
-    replyPostLanguage: 'auto',
+    replyPostLanguage: ['auto'],
     aiReplyCount: 5,
     maxChars: 15,
     uiFontScale: 1.2,
@@ -37,7 +37,6 @@
     dailyLikeLimit: 100,
     dailyReplyLimit: 50,
     fullReplyPerRunLimit: 10,
-    chineseOnly: true,
     afterReplyLikeWaitMinMs: 2000,
     afterReplyLikeWaitMaxMs: 5000,
     enterPostWaitMinMs: 8000,
@@ -52,7 +51,7 @@
     followIntervalMs: 250,
     followCooldownMinMs: 120000,
     followCooldownMaxMs: 120000,
-    followRegion: 'all',
+    followRegion: ['zh', 'ja', 'en'],
   followMaxFollowers: 2000,
     followMaxFollowing: 2000,
     followMinRatioPercent: 85,
@@ -2318,9 +2317,10 @@
   }
 
   function selectedReplyLanguages() {
-    const filter = settings.replyPostLanguage || 'auto';
-    if (filter === 'auto' || filter === 'all') return REPLY_LANGUAGE_OPTIONS.slice();
-    return REPLY_LANGUAGE_OPTIONS.includes(filter) ? [filter] : REPLY_LANGUAGE_OPTIONS.slice();
+    const raw = settings.replyPostLanguage;
+    const configured = Array.isArray(raw) ? raw : [raw || 'auto'];
+    if (configured.includes('auto') || configured.includes('all')) return REPLY_LANGUAGE_OPTIONS.slice();
+    return configured.filter((code) => REPLY_LANGUAGE_OPTIONS.includes(code));
   }
 
   function isAutomaticReplyLanguageAllowed(article) {
@@ -3264,7 +3264,6 @@
       return false;
     }
     if (automatic && doneCache.get(`${tweetId}:draft`)) return true;
-    if (automatic && settings.chineseOnly && replyLanguageMode() !== 'auto' && !isChinesePost(article)) return false;
 
     const inFlight = activeDraftGenerations.get(tweetId);
     if (inFlight?.status === 'generating') {
@@ -3867,9 +3866,6 @@
     return true;
   }
 
-  function isChinesePost(article) {
-    return /[\u3400-\u9fff]/.test(getPostText(article));
-  }
 
 
   async function isDone(tweetId, kind) {
@@ -3981,7 +3977,6 @@
     if (automatic && !pageAutomation.autoReplyFull) return false;
     const postText = getPostText(article);
     if (!postText) return false;
-    if (settings.chineseOnly && replyLanguageMode() !== 'auto' && !isChinesePost(article)) return false;
     if (isOwnPost(article)) return false;
     if (automatic && shouldSkipBlockedAutomation(article, '自动回复草稿')) return false;
     if (automatic && await isDone(tweetId, 'draft')) return true;
@@ -4562,8 +4557,7 @@
       beginFullReplyReturn(flow);
       return true;
     }
-    if (isOwnPost(article) || isPromotedArticle(article) || !getPostText(article)
-      || (settings.chineseOnly && replyLanguageMode() !== 'auto' && !isChinesePost(article))) {
+    if (isOwnPost(article) || isPromotedArticle(article) || !getPostText(article)) {
       bridgeSend('XEE_LOG', { line: `全自动回复跳过帖子 ${tweetId}：自己的帖子、广告或不符合内容筛选` });
       beginFullReplyReturn(flow);
       return true;
@@ -4877,7 +4871,7 @@
       if (!isVisible(article)) continue;
       const tweetId = getTweetId(article);
       if (!tweetId || fullReplyWasVisited(tweetId) || isPromotedArticle(article) || !getPostText(article)) continue;
-      if (!authorHandle(article) || isOwnPost(article) || (settings.chineseOnly && replyLanguageMode() !== 'auto' && !isChinesePost(article))) continue;
+      if (!authorHandle(article) || isOwnPost(article)) continue;
       if (!isAutomaticReplyLanguageAllowed(article)) {
         fullReplySkipped.add(String(tweetId));
         bridgeSend('XEE_LOG', { line: `全自动回复跳过帖子 ${tweetId}：帖子语言不在已勾选的回复语言范围内` });
@@ -4930,14 +4924,17 @@
   function followFilters() {
     const maxRaw = Number(settings.followMaxFollowers);
     const maxFollowers = Number.isFinite(maxRaw) && maxRaw >= 1
-      ? Math.min(1000000, Math.floor(maxRaw)) : 5000;
+      ? Math.min(1000000, Math.floor(maxRaw)) : 2000;
     const followingMaxRaw = Number(settings.followMaxFollowing);
     const maxFollowing = Number.isFinite(followingMaxRaw) && followingMaxRaw >= 1
-      ? Math.min(1000000, Math.floor(followingMaxRaw)) : 1000000;
+      ? Math.min(1000000, Math.floor(followingMaxRaw)) : 2000;
     const ratioRaw = Number(settings.followMinRatioPercent);
     const minRatioPercent = Number.isFinite(ratioRaw) && ratioRaw >= 0
-      ? Math.min(1000, ratioRaw) : 80;
-    const region = ['all', 'zh', 'ja', 'en'].includes(settings.followRegion) ? settings.followRegion : 'all';
+      ? Math.min(1000, ratioRaw) : 85;
+    const rawRegion = settings.followRegion;
+    const region = Array.isArray(rawRegion) ? rawRegion.filter((code) => ['zh', 'ja', 'en'].includes(code))
+      : rawRegion === 'all' || !rawRegion ? ['zh', 'ja', 'en']
+        : ['zh', 'ja', 'en'].includes(rawRegion) ? [rawRegion] : ['zh', 'ja', 'en'];
     return { maxFollowers, maxFollowing, minRatioPercent, minRatio: minRatioPercent / 100, region };
   }
 
@@ -4946,6 +4943,10 @@
     if (/^zh(?:[-_]|$)/.test(language)) return 'zh';
     if (/^ja(?:[-_]|$)/.test(language)) return 'ja';
     if (/^en(?:[-_]|$)/.test(language)) return 'en';
+    if (/^ja(?:panese)?$/i.test(language)) return 'ja';
+    if (/^zh(?:inese)?$/i.test(language)) return 'zh';
+    if (/^en(?:glish)?$/i.test(language)) return 'en';
+    if (language) return '';
     const sample = `${profile?.name || ''} ${profile?.description || ''}`;
     if (/[\u3040-\u30ff\u31f0-\u31ff]/u.test(sample)) return 'ja';
     const cjkCount = (sample.match(/[\u3400-\u9fff]/gu) || []).length;
@@ -4957,7 +4958,8 @@
 
   function followFilterSummary() {
     const { maxFollowers, maxFollowing, minRatioPercent, region } = followFilters();
-    const regionLabel = { all: '全部地区', zh: '中文', ja: '日文', en: '英文' }[region];
+    const regionNames = { zh: '中文', ja: '日文', en: '英文' };
+    const regionLabel = region.map((code) => regionNames[code]).join('/') || '未选择地区';
     return `${regionLabel}、蓝 V、粉丝 < ${maxFollowers}、关注数 ≤ ${maxFollowing} 且 ≥ 粉丝的 ${minRatioPercent}%`;
   }
 
@@ -4974,12 +4976,10 @@
     }
     if (profile.protected) return { ok: false, reason: 'protected', log: '受保护账号无法自动关注' };
     const filters = followFilters();
-    if (filters.region !== 'all') {
-      const candidateRegion = followRegionOf(profile);
-      if (candidateRegion !== filters.region) {
-        const name = { zh: '中文', ja: '日文', en: '英文' }[candidateRegion] || '无法识别';
-        return { ok: false, reason: 'region-mismatch', log: `博主语言为${name}，不符合${filters.region}地区筛选` };
-      }
+    const candidateRegion = followRegionOf(profile);
+    if (!filters.region.includes(candidateRegion)) {
+      const name = { zh: '中文', ja: '日文', en: '英文' }[candidateRegion] || '无法识别';
+      return { ok: false, reason: 'region-mismatch', log: `博主语言为${name}，不符合已选地区筛选` };
     }
     const followers = Number(profile.followers);
     const following = Number(profile.following);
@@ -5598,6 +5598,24 @@
       return;
     }
 
+    if (seed !== validHandle(currentUserHandle())) {
+      const seedProfile = await fetchFollowProfile(seed).catch(() => null);
+      const seedEvaluation = seedProfile && evaluateFollowCandidate(seedProfile);
+      if (!seedEvaluation?.ok) {
+        if (!flow.failedSeeds.includes(seed)) flow.failedSeeds.push(seed);
+        flow.seeds = flow.seeds.filter((handle) => validHandle(handle) !== seed);
+        flow.phase = 'idle';
+        flow.phaseHandle = '';
+        flow.phaseStartedAt = 0;
+        flow.seedEnteredAt = 0;
+        flow.nextAllowedAt = Date.now() + jitterDelay(1200);
+        saveFollowFlow(flow);
+        bridgeSend('XEE_LOG', { line: `全自动关注跳过种子 @${seed}：${seedEvaluation?.log || '无法核实博主地区或个人蓝 V'}` });
+        returnToFollowQueue(flow);
+        return;
+      }
+    }
+
     if (flow.phase !== 'seed-page' || flow.phaseHandle !== seed) {
       flow.phase = 'seed-page';
       flow.phaseHandle = seed;
@@ -5750,19 +5768,24 @@
     if (Date.now() < Number(flow.nextAllowedAt || 0)) return false;
     if (seedFollowersPageHandle()) return false;
 
-    let pool = flow.seeds.filter((seed) => {
-      const handle = validHandle(seed);
-      return handle && !flow.failedSeeds.includes(handle);
-    });
+    const own = validHandle(currentUserHandle());
+    let pool = flow.seeds.map((seed) => validHandle(seed)).filter((handle) =>
+      handle && handle !== own && !flow.failedSeeds.includes(handle));
     if (!pool.length) {
-      const own = currentUserHandle();
-      if (own && !flow.seeds.length) {
+      // The current account may be used once as an initial discovery source,
+      // but never re-enters the recurring seed pool after its page is exhausted.
+      if (own && !flow.seeds.includes(own)) {
         flow.seeds.push(own);
         pool = [own];
-      } else if (flow.seeds.length) {
-        // 所有种子轮询过一轮后清空已访问记录，继续在这些蓝 V 之间随机裂变。
-        flow.failedSeeds = [];
-        pool = flow.seeds.map((seed) => validHandle(seed)).filter(Boolean);
+      } else if (own && flow.seeds.includes(own) && !flow.failedSeeds.includes(own)) {
+        pool = [own];
+      } else {
+        const reusableSeeds = flow.seeds.map((seed) => validHandle(seed)).filter((handle) => handle && handle !== own);
+        if (reusableSeeds.length) {
+          // Restart a round only across discovered creator seeds; never loop the current account's list.
+          flow.failedSeeds = flow.failedSeeds.filter((handle) => handle === own);
+          pool = reusableSeeds;
+        }
       }
       if (!pool.length) {
         flow.nextAllowedAt = Date.now() + jitterDelay(FOLLOW_IDLE_RETRY_MS);
@@ -5773,6 +5796,18 @@
 
     const seed = validHandle(pool[Math.floor(Math.random() * pool.length)]);
     if (!seed) return false;
+    if (seed !== own) {
+      const seedProfile = await fetchFollowProfile(seed).catch(() => null);
+      const seedEvaluation = seedProfile && evaluateFollowCandidate(seedProfile);
+      if (!seedEvaluation?.ok) {
+        if (!flow.failedSeeds.includes(seed)) flow.failedSeeds.push(seed);
+        flow.seeds = flow.seeds.filter((handle) => validHandle(handle) !== seed);
+        flow.nextAllowedAt = Date.now() + jitterDelay(1200);
+        saveFollowFlow(flow);
+        bridgeSend('XEE_LOG', { line: `全自动关注不再选择种子 @${seed}：${seedEvaluation?.log || '无法核实地区或账号资料'}` });
+        return false;
+      }
+    }
     flow.phase = 'seed-page';
     flow.phaseHandle = seed;
     flow.phaseStartedAt = Date.now();
