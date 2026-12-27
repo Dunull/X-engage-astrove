@@ -916,7 +916,8 @@
   }
 
   function heatMinSpanMs() {
-    return 10000;
+    // 两次采样间隔过短时微小计数波动会被夸大成极高的小时速度。
+    return 60 * 1000;
   }
 
   function loadHeatHistory() {
@@ -929,13 +930,21 @@
       if (raw && typeof raw === 'object') {
         for (const [id, points] of Object.entries(raw)) {
           if (!Array.isArray(points)) continue;
-          const kept = points
+          const ordered = points
             .filter((point) => Array.isArray(point)
               && Number.isFinite(Number(point[0]))
               && Number.isFinite(Number(point[1]))
+              && Number(point[1]) >= 0
               && now - Number(point[0]) <= maxAge)
-            .map((point) => [Number(point[0]), Number(point[1])]);
-          if (kept.length) heatHistoryStore.set(String(id), kept);
+            .map((point) => [Number(point[0]), Number(point[1])])
+            .sort((a, b) => a[0] - b[0]);
+          const kept = [];
+          for (const point of ordered) {
+            if (kept.length && point[1] < kept[kept.length - 1][1]) continue;
+            if (kept.length && point[0] === kept[kept.length - 1][0]) kept[kept.length - 1] = point;
+            else kept.push(point);
+          }
+          if (kept.length) heatHistoryStore.set(String(id), kept.slice(-80));
         }
       }
     } catch (_) {}
@@ -978,8 +987,14 @@
     const history = loadHeatHistory();
     const points = history.get(id) || [];
     const last = points[points.length - 1];
-    // 仅在首次看到帖子或浏览量发生变化时记录采样点。
-    if (last && last[1] === views) return;
+    // 浏览量应单调增加。页面切换/接口暂缺时读取到的 0 或较小值不能
+    // 覆盖历史快照，否则会在下一次恢复时制造虚假的巨大增量。
+    if (last && (last[1] === views || views < last[1])) return;
+    if (last && now - last[0] < 1000) {
+      last[1] = views;
+      saveHeatHistorySoon();
+      return;
+    }
     points.push([now, views]);
     const cutoff = now - heatHistoryMaxAgeMs();
     history.set(id, points.filter((point) => point[0] >= cutoff).slice(-80));
@@ -1008,19 +1023,22 @@
     }
     const spanMs = latest[0] - baseline[0];
     const deltaViews = latest[1] - baseline[1];
-    if (!(spanMs >= heatMinSpanMs()) || !Number.isFinite(deltaViews)) return totalVelocity;
-    return Math.max(0, deltaViews) / (spanMs / 3600000);
+    if (!(spanMs >= heatMinSpanMs()) || !Number.isFinite(deltaViews) || deltaViews < 0) return totalVelocity;
+    // 防御损坏/错序的缓存点，不允许增量超过最新观测到的总浏览量。
+    if (deltaViews > latest[1]) return totalVelocity;
+    return deltaViews / (spanMs / 3600000);
   }
 
   function computeHeat(data) {
     if (!data || data.views === null || data.views === undefined || !data.createdAt) return null;
     const created = new Date(data.createdAt).getTime();
     if (!Number.isFinite(created)) return null;
+    const views = Number(data.views);
+    if (!Number.isFinite(views) || views < 0) return null;
     const ageMs = Math.max(Date.now() - created, 0);
     // 冷启动直接按帖子实际存活时间折算；仅防止时间戳为当前/未来时除零。
-    const totalVelocity = Number(data.views) / Math.max(ageMs, 60000) * 3600000;
+    const totalVelocity = views / Math.max(ageMs, 60000) * 3600000;
     const velocity = recentWindowVelocity(data, totalVelocity);
-    const views = Number(data.views);
     const engagementRate = views > 0
       ? (Number(data.likes || 0) + Number(data.retweets || 0) + Number(data.replies || 0)) / views
       : 0;
@@ -1899,6 +1917,30 @@
     return Array.from(document.querySelectorAll('article[data-testid="tweet"], article'))
       .filter((article) => (article.getAttribute('data-testid') === 'tweet' || article.querySelector('a[href*="/status/"]'))
         && !article.parentElement?.closest('article[data-testid="tweet"], article'));
+  }
+
+  function scrollTimelineBy(distance) {
+    const amount = Math.max(200, Number(distance) || 0);
+    const before = Number(window.scrollY) || 0;
+    window.scrollBy({ top: amount, behavior: 'smooth' });
+    const root = document.scrollingElement;
+    if (root && root.scrollHeight > root.clientHeight + 2 && before === (Number(window.scrollY) || 0)) {
+      root.scrollTop += amount;
+    }
+    // X sometimes moves the feed into a nested scroll container during SPA
+    // transitions; scroll the primary timeline only when the document cannot.
+    if (root && root.scrollHeight <= root.clientHeight + 2) {
+      const main = document.querySelector('[data-testid="primaryColumn"], main[role="main"], [role="main"]');
+      let node = main;
+      while (node && node !== document.body) {
+        const style = getComputedStyle(node);
+        if (/(auto|scroll)/.test(style.overflowY) && node.scrollHeight > node.clientHeight + 2) {
+          node.scrollTop += amount;
+          break;
+        }
+        node = node.parentElement;
+      }
+    }
   }
 
   function renderAll() {
@@ -4977,7 +5019,7 @@
     }
 
     if (Date.now() >= nextFullReplyHomeScrollAt) {
-      window.scrollBy({ top: randomBetween(420, Math.max(500, Math.round(window.innerHeight * 0.78))), behavior: 'smooth' });
+      scrollTimelineBy(randomBetween(420, Math.max(500, Math.round(window.innerHeight * 0.78))));
       nextFullReplyHomeScrollAt = Date.now() + randomBetween(3200, 5200);
     }
     return false;
