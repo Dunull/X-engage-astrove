@@ -1,4 +1,5 @@
 const ext = typeof browser !== 'undefined' ? browser : chrome;
+const REPLY_LANGUAGE_FILTERS = ['en', 'zh', 'ja', 'other'];
 
 const DEFAULTS = {
   trendingThreshold: 1000,
@@ -22,8 +23,8 @@ const DEFAULTS = {
   ],
   aiSelectedPromptId: 'default',
   aiTemporaryChat: true,
-  aiFollowPostLanguage: true,
-  aiReplyLanguages: ['en', 'zh', 'ja', 'other'],
+  replyLanguageMode: 'auto',
+  aiReplyLanguages: ['all'],
   aiReplyCount: 5,
   uiFontScale: 1.2,
   autoLike: false,
@@ -46,9 +47,9 @@ const DEFAULTS = {
   followIntervalMs: 250,
   followCooldownMinMs: 120000,
   followCooldownMaxMs: 120000,
-  followMaxFollowers: 5000,
-  followMaxFollowing: 1000000,
-  followMinRatioPercent: 80,
+  followMaxFollowers: 2000,
+  followMaxFollowing: 2000,
+  followMinRatioPercent: 85,
   unfollowMaxPerRun: 50,
   ownHandles: '',
   blockedUserIds: '',
@@ -284,12 +285,13 @@ function fillForm() {
   setValue('ai-key', settings.aiApiKey || '');
   setValue('system-prompt', settings.aiSysPrompt);
   setValue('temporary-chat', settings.aiTemporaryChat);
-  setValue('follow-post-language', settings.aiFollowPostLanguage);
-  const savedReplyLanguages = Array.isArray(settings.aiReplyLanguages)
-    ? settings.aiReplyLanguages.filter((language) => DEFAULTS.aiReplyLanguages.includes(language)) : [];
-  const configuredReplyLanguages = savedReplyLanguages.length ? savedReplyLanguages : DEFAULTS.aiReplyLanguages;
-  for (const language of DEFAULTS.aiReplyLanguages) {
-    setValue(`reply-language-${language}`, configuredReplyLanguages.includes(language));
+  setValue('reply-language-mode', settings.replyLanguageMode || 'auto');
+  const savedReplyLanguages = Array.isArray(settings.aiReplyLanguages) ? settings.aiReplyLanguages : ['all'];
+  const allReplyLanguages = savedReplyLanguages.includes('all')
+    || REPLY_LANGUAGE_FILTERS.every((language) => savedReplyLanguages.includes(language));
+  setValue('reply-language-all', allReplyLanguages);
+  for (const language of REPLY_LANGUAGE_FILTERS) {
+    setValue(`reply-language-${language}`, allReplyLanguages || savedReplyLanguages.includes(language));
   }
   setValue('auto-like', settings.autoLike);
   setValue('auto-draft', settings.autoReplyDraft);
@@ -369,16 +371,6 @@ $('ai-provider').addEventListener('change', () => {
   if (new Set(Object.values(modelDefaults)).has($('ai-model').value.trim())) $('ai-model').value = modelDefaults[$('ai-provider').value] || '';
   updateProviderFields();
 });
-// 开启「按帖子语言回复」后，「仅处理中文帖子」不再生效，这里同步禁用其开关。
-function syncLanguageOptionState() {
-  const follow = $('follow-post-language');
-  const chinese = $('chinese-only');
-  if (!follow || !chinese) return;
-  const override = follow.checked;
-  chinese.disabled = override;
-  chinese.closest('.control-row')?.classList.toggle('is-muted', override);
-}
-
 function updateProviderFields() {
   const provider = $('ai-provider').value;
   document.querySelectorAll('.provider-openai').forEach((node) => { node.style.display = provider === 'openai' || provider === 'auto' ? 'flex' : 'none'; });
@@ -436,7 +428,6 @@ function buildAiPatch() {
     aiPromptTemplates: templateList,
     aiSelectedPromptId: selectedTemplateId,
     aiTemporaryChat: $('temporary-chat').checked,
-    aiFollowPostLanguage: $('follow-post-language').checked,
   };
   const key = $('ai-key').value.trim();
   if (key) patch.aiApiKey = key;
@@ -546,10 +537,8 @@ function buildAutomationPatch() {
     autoLike: $('auto-like').checked,
     autoReplyDraft: $('auto-draft').checked,
     chineseOnly: $('chinese-only').checked,
-    // 「按帖子语言回复」开关在自动化分组里，但读取它的是 AI 侧设置；
-    // 切换后需要与其他自动化设置一起保存，否则重新打开设置会恢复为关闭。
-    aiFollowPostLanguage: $('follow-post-language').checked,
-    aiReplyLanguages: DEFAULTS.aiReplyLanguages.filter((language) => $(`reply-language-${language}`).checked),
+    replyLanguageMode: $('reply-language-mode').value,
+    aiReplyLanguages: $('reply-language-all').checked ? ['all'] : REPLY_LANGUAGE_FILTERS.filter((language) => $(`reply-language-${language}`).checked),
     dailyLikeLimit: Math.max(1, Math.min(2000, number('daily-like-limit', 100))),
     dailyReplyLimit: Math.max(1, Math.min(2000, number('daily-reply-limit', 50))),
     fullReplyPerRunLimit: Math.max(1, Math.min(2000, Math.round(number('full-reply-per-run-limit', 10)))),
@@ -567,9 +556,9 @@ function buildAutomationPatch() {
     humanIdleMinMs: Math.max(10, seconds('human-idle-min', 300000)),
     humanIdleMaxMs: Math.max(10, seconds('human-idle-max', 600000)),
     autoFollow: $('auto-follow').checked,
-    followMaxFollowers: Math.max(1, Math.min(1000000, Math.round(number('follow-max-followers', 5000)))),
-    followMaxFollowing: Math.max(1, Math.min(1000000, Math.round(number('follow-max-following', 1000000)))),
-    followMinRatioPercent: Math.max(0, Math.min(1000, Math.round(number('follow-min-ratio', 80)))),
+    followMaxFollowers: Math.max(1, Math.min(1000000, Math.round(number('follow-max-followers', 2000)))),
+    followMaxFollowing: Math.max(1, Math.min(1000000, Math.round(number('follow-max-following', 2000)))),
+    followMinRatioPercent: Math.max(0, Math.min(1000, Math.round(number('follow-min-ratio', 85)))),
     unfollowMaxPerRun: Math.max(1, Math.min(5000, Math.round(number('unfollow-max-per-run', 50)))),
     followIntervalMs: Math.max(10, Math.min(3600000, seconds('follow-interval', 250))),
     followCooldownMinMs: Math.max(1000, Math.min(3600000, seconds('follow-cooldown-min', 120000))),
@@ -671,9 +660,10 @@ function scheduleAutoSave(group, immediate = false) {
 }
 
 function onSettingChanged(id, group, immediate) {
-  if (id.startsWith('reply-language-')) {
-    const selected = DEFAULTS.aiReplyLanguages.filter((language) => $(`reply-language-${language}`).checked);
-    if (!selected.length) $(`reply-language-${id.slice('reply-language-'.length)}`).checked = true;
+  if (id === 'reply-language-all') {
+    for (const language of REPLY_LANGUAGE_FILTERS) $(`reply-language-${language}`).checked = $('reply-language-all').checked;
+  } else if (id.startsWith('reply-language-')) {
+    $('reply-language-all').checked = REPLY_LANGUAGE_FILTERS.every((language) => $(`reply-language-${language}`).checked);
   }
   if (group === 'automation') {
     const feedback = $('automation-feedback');
@@ -689,13 +679,6 @@ function onSettingChanged(id, group, immediate) {
     settings.uiFontScale = normalizedFontScale($('font-scale').value);
     applyPopupFontScale(settings.uiFontScale);
   }
-  if (id === 'follow-post-language') {
-    syncLanguageOptionState();
-    settings.aiFollowPostLanguage = $('follow-post-language').checked;
-    // 开关位于自动化分组，「仅处理中文帖子」的禁用状态也依赖它。
-    scheduleAutoSave('automation', true);
-    return;
-  }
   if (id === 'ai-key') {
     pendingClearKey = !$('ai-key').value.trim() && Boolean(settings.aiApiKey);
     updateKeyState();
@@ -704,8 +687,8 @@ function onSettingChanged(id, group, immediate) {
 }
 
 const AUTO_SAVE_GROUPS = {
-  ai: ['ai-provider', 'ai-model', 'ai-count', 'ai-base-url', 'ollama-url', 'ollama-model', 'ai-key', 'system-prompt', 'prompt-template', 'prompt-text', 'temporary-chat', 'follow-post-language'],
-  automation: ['auto-like', 'auto-draft', 'chinese-only', 'reply-language-en', 'reply-language-zh', 'reply-language-ja', 'reply-language-other', 'daily-like-limit', 'daily-reply-limit', 'full-reply-per-run-limit', 'own-handles', 'blocked-user-ids', 'enter-min', 'enter-max', 'after-reply-like-min', 'after-reply-like-max', 'humanize-actions', 'human-action-min', 'human-action-max', 'human-pause-min', 'human-pause-max', 'human-idle-min', 'human-idle-max', 'auto-follow', 'follow-max-followers', 'follow-max-following', 'follow-min-ratio', 'follow-interval', 'follow-cooldown-min', 'follow-cooldown-max', 'unfollow-max-per-run'],
+  ai: ['ai-provider', 'ai-model', 'ai-count', 'ai-base-url', 'ollama-url', 'ollama-model', 'ai-key', 'system-prompt', 'prompt-template', 'prompt-text', 'temporary-chat'],
+  automation: ['auto-like', 'auto-draft', 'chinese-only', 'reply-language-mode', 'reply-language-all', 'reply-language-en', 'reply-language-zh', 'reply-language-ja', 'reply-language-other', 'daily-like-limit', 'daily-reply-limit', 'full-reply-per-run-limit', 'own-handles', 'blocked-user-ids', 'enter-min', 'enter-max', 'after-reply-like-min', 'after-reply-like-max', 'humanize-actions', 'human-action-min', 'human-action-max', 'human-pause-min', 'human-pause-max', 'human-idle-min', 'human-idle-max', 'auto-follow', 'follow-max-followers', 'follow-max-following', 'follow-min-ratio', 'follow-interval', 'follow-cooldown-min', 'follow-cooldown-max', 'unfollow-max-per-run'],
   display: ['theme-mode', 'font-scale', 'leaderboard-enabled', 'leaderboard-count', 'stalled-threshold', 'trending-threshold', 'viral-threshold', 'high-reply-rate', 'high-retweet-rate', 'high-like-rate', 'badge-style'],
 };
 
