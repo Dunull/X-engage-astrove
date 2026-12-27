@@ -2440,7 +2440,8 @@
     if (settings.aiProvider === 'x-grok') {
       if (!window.__xeeGrok?.generate) throw new Error('Grok 模块未加载，请刷新 X 页面后重试');
       const templatePrompt = getTemplateText(template || selectedTemplate(), count);
-      const grokPrompt = `${getAiSystemPrompt(language)}\n\n${templatePrompt}`;
+      const outputLanguageRule = replyLanguageInstruction(language);
+      const grokPrompt = `${getAiSystemPrompt(language)}\n\n${templatePrompt}\n\n【回复语言必须遵守】${outputLanguageRule}`;
       const grokCandidates = await window.__xeeGrok.generate({
         tweetText: postText,
         promptTemplate: grokPrompt,
@@ -2450,7 +2451,8 @@
       bridgeSend('XEE_AI_TRACE', { stage: 'response', name: 'X 内置 Grok', text: limited.join('\n\n') });
       return limited;
     }
-    const userPrompt = getTemplatePrompt(template, postText, count);
+    const outputLanguageRule = replyLanguageInstruction(language);
+    const userPrompt = `${getTemplatePrompt(template, postText, count)}\n\n【回复语言必须遵守】${outputLanguageRule}`;
     const systemPrompt = getAiSystemPrompt(language);
     const response = await requestBridge('XEE_AI_GENERATE', {
       payload: { sys: systemPrompt, usr: userPrompt },
