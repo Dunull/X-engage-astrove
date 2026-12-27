@@ -881,7 +881,8 @@
       createdAt,
       text: textEl?.textContent?.trim() || '',
     };
-    if (dom.views !== null || !cached || (dom.userId && dom.userId !== cached.userId)) storeTweetData(dom);
+    if ((dom.views !== null && (cached?.views === null || cached?.views === undefined))
+      || !cached || (dom.userId && dom.userId !== cached.userId)) storeTweetData(dom);
     return tweetDataStore.get(String(id)) || dom;
   }
 
@@ -894,139 +895,10 @@
     return Math.round(n).toLocaleString();
   }
 
-  // 浏览量历史快照：估算最近一小时浏览增量。
-  // 速度仍折算为每小时浏览量，因此热度阈值保持「浏览/小时」的单位不变。
-  // 每个帖子最多保留最近 1 小时内的采样点（最多 80 个），
-  // 同时写入 localStorage，页面刷新后仍可继续计算。
-  const HEAT_HISTORY_KEY = 'xee-heat-history-v1';
-  const HEAT_HISTORY_MAX_AGE_MS = 60 * 60 * 1000;
-  const HEAT_HISTORY_MAX_ENTRIES = 800;
-  const heatHistoryStore = new Map();
-  let heatHistoryLoaded = false;
-  let heatHistorySaveTimer = null;
-
-  const HEAT_WINDOW_MS = 60 * 60 * 1000;
-
+  // 与上游 X Viral Monitor 一致，流速是总浏览量除以帖子存活小时数。
+  // 不依赖本地浏览历史/当前页面采样，确保时间线、帖子详情和热榜使用同一算法。
   function heatWindowLabel() {
-    return '最近 1 小时';
-  }
-
-  function heatHistoryMaxAgeMs() {
-    return HEAT_HISTORY_MAX_AGE_MS;
-  }
-
-  function heatMinSpanMs() {
-    // 两次采样间隔过短时微小计数波动会被夸大成极高的小时速度。
-    return 60 * 1000;
-  }
-
-  function loadHeatHistory() {
-    if (heatHistoryLoaded) return heatHistoryStore;
-    heatHistoryLoaded = true;
-    try {
-      const raw = JSON.parse(localStorage.getItem(HEAT_HISTORY_KEY) || 'null');
-      const now = Date.now();
-      const maxAge = heatHistoryMaxAgeMs();
-      if (raw && typeof raw === 'object') {
-        for (const [id, points] of Object.entries(raw)) {
-          if (!Array.isArray(points)) continue;
-          const ordered = points
-            .filter((point) => Array.isArray(point)
-              && Number.isFinite(Number(point[0]))
-              && Number.isFinite(Number(point[1]))
-              && Number(point[1]) >= 0
-              && now - Number(point[0]) <= maxAge)
-            .map((point) => [Number(point[0]), Number(point[1])])
-            .sort((a, b) => a[0] - b[0]);
-          const kept = [];
-          for (const point of ordered) {
-            if (kept.length && point[1] < kept[kept.length - 1][1]) continue;
-            if (kept.length && point[0] === kept[kept.length - 1][0]) kept[kept.length - 1] = point;
-            else kept.push(point);
-          }
-          if (kept.length) heatHistoryStore.set(String(id), kept.slice(-80));
-        }
-      }
-    } catch (_) {}
-    return heatHistoryStore;
-  }
-
-  function persistHeatHistory() {
-    try {
-      const now = Date.now();
-      const maxAge = heatHistoryMaxAgeMs();
-      const entries = Array.from(heatHistoryStore.entries())
-        .map(([id, points]) => [id, points.filter((point) => now - point[0] <= maxAge)])
-        .filter((entry) => entry[1].length)
-        .sort((a, b) => Number(b[1][b[1].length - 1][0]) - Number(a[1][a[1].length - 1][0]))
-        .slice(0, HEAT_HISTORY_MAX_ENTRIES);
-      const out = {};
-      for (const [id, points] of entries) out[id] = points;
-      localStorage.setItem(HEAT_HISTORY_KEY, JSON.stringify(out));
-      for (const [id, points] of entries) heatHistoryStore.set(id, points);
-      for (const id of Array.from(heatHistoryStore.keys())) {
-        if (!Object.prototype.hasOwnProperty.call(out, id)) heatHistoryStore.delete(id);
-      }
-    } catch (_) {}
-  }
-
-  function saveHeatHistorySoon() {
-    if (heatHistorySaveTimer) return;
-    heatHistorySaveTimer = setTimeout(() => {
-      heatHistorySaveTimer = null;
-      persistHeatHistory();
-    }, 1500);
-  }
-
-  function recordHeatSample(data) {
-    if (!data?.id) return;
-    const views = Number(data.views);
-    if (!Number.isFinite(views) || views < 0) return;
-    const id = String(data.id);
-    const now = Date.now();
-    const history = loadHeatHistory();
-    const points = history.get(id) || [];
-    const last = points[points.length - 1];
-    // 浏览量应单调增加。页面切换/接口暂缺时读取到的 0 或较小值不能
-    // 覆盖历史快照，否则会在下一次恢复时制造虚假的巨大增量。
-    if (last && (last[1] === views || views < last[1])) return;
-    if (last && now - last[0] < 1000) {
-      last[1] = views;
-      saveHeatHistorySoon();
-      return;
-    }
-    points.push([now, views]);
-    const cutoff = now - heatHistoryMaxAgeMs();
-    history.set(id, points.filter((point) => point[0] >= cutoff).slice(-80));
-    saveHeatHistorySoon();
-  }
-
-  // 最近一小时内的新帖使用「总浏览量 ÷ 实际存活时间」折算每小时速度；
-  // 更早的帖子优先使用本地采样计算最近一小时增量。
-  function recentWindowVelocity(data, totalVelocity) {
-    const now = Date.now();
-    recordHeatSample(data);
-    const windowMs = HEAT_WINDOW_MS;
-    const created = new Date(data.createdAt).getTime();
-    const ageMs = Number.isFinite(created) ? Math.max(0, now - created) : Infinity;
-    if (ageMs <= windowMs) return totalVelocity;
-    const id = data?.id ? String(data.id) : '';
-    const points = id ? (loadHeatHistory().get(id) || []) : [];
-    if (points.length < 2) return totalVelocity;
-    const latest = points[points.length - 1];
-    const windowStart = latest[0] - windowMs;
-    // 找到窗口起点之前最近的采样点；没有则用最早采样点。
-    let baseline = points[0];
-    for (const point of points) {
-      if (point[0] <= windowStart) baseline = point;
-      else break;
-    }
-    const spanMs = latest[0] - baseline[0];
-    const deltaViews = latest[1] - baseline[1];
-    if (!(spanMs >= heatMinSpanMs()) || !Number.isFinite(deltaViews) || deltaViews < 0) return totalVelocity;
-    // 防御损坏/错序的缓存点，不允许增量超过最新观测到的总浏览量。
-    if (deltaViews > latest[1]) return totalVelocity;
-    return deltaViews / (spanMs / 3600000);
+    return '发布以来平均';
   }
 
   function computeHeat(data) {
@@ -1035,10 +907,8 @@
     if (!Number.isFinite(created)) return null;
     const views = Number(data.views);
     if (!Number.isFinite(views) || views < 0) return null;
-    const ageMs = Math.max(Date.now() - created, 0);
-    // 冷启动直接按帖子实际存活时间折算；仅防止时间戳为当前/未来时除零。
-    const totalVelocity = views / Math.max(ageMs, 60000) * 3600000;
-    const velocity = recentWindowVelocity(data, totalVelocity);
+    const ageHours = Math.max((Date.now() - created) / 3600000, 0.1);
+    const velocity = views / ageHours;
     const engagementRate = views > 0
       ? (Number(data.likes || 0) + Number(data.retweets || 0) + Number(data.replies || 0)) / views
       : 0;
@@ -1053,7 +923,7 @@
       + Math.min(rtRatio / 0.5, 1) * 20
       + Math.min(bmRatio / 0.3, 1) * 15,
     ));
-    return { velocity, score, totalVelocity, views, replies: Number(data.replies || 0), retweets: Number(data.retweets || 0), likes: Number(data.likes || 0), replyRate, retweetRate, likeRate };
+    return { velocity, score, views, replies: Number(data.replies || 0), retweets: Number(data.retweets || 0), likes: Number(data.likes || 0), replyRate, retweetRate, likeRate };
   }
 
   // 互动率标签：回复/转推/点赞分别除以浏览量，阈值以百分比在设置中配置。
