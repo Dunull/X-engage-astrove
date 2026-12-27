@@ -56,7 +56,8 @@ const DEFAULT_SETTINGS = {
   followMinRatioPercent: 85,
   unfollowMaxPerRun: 50,
   ownHandles: '',
-  blockedUserIds: '',
+  blockedUserIds: 'whyyoutouzhele, SydneyDad1, wangzhian8848, fangshimin, HuXijin_GT, chenping_2018, YMN2018, shenyi_2018, ma_dugong, wangdan1989, wuerkaixi, tengbiao, realcaixia, iguangcheng, shenmacro, zhangjie_2020',
+  blockedUsersDefaultMigrated: true,
   autoFollow: false,
   leaderboardEnabled: true,
   leaderboardCount: 10,
@@ -98,7 +99,7 @@ function queueDailyMutation(operation) {
 const LEGACY_THRESHOLD_KEYS = ['trending', 'viral', 'lowVelocityThreshold', 'wiltedThreshold'];
 
 async function getSettings() {
-  const syncKeys = [...Object.keys(DEFAULT_SETTINGS), ...LEGACY_THRESHOLD_KEYS];
+  const syncKeys = [...Object.keys(DEFAULT_SETTINGS), ...LEGACY_THRESHOLD_KEYS, 'blockedUsersDefaultMigrated'];
   const sync = await ext.storage.sync.get(syncKeys);
   const local = await ext.storage.local.get(['aiApiKey']);
   const merged = { ...DEFAULT_SETTINGS, ...sync };
@@ -106,6 +107,10 @@ async function getSettings() {
   if (sync.followMaxFollowers === 5000) migratedFollowDefaults.followMaxFollowers = DEFAULT_SETTINGS.followMaxFollowers;
   if (sync.followMaxFollowing === 1000000) migratedFollowDefaults.followMaxFollowing = DEFAULT_SETTINGS.followMaxFollowing;
   if (sync.followMinRatioPercent === 80) migratedFollowDefaults.followMinRatioPercent = DEFAULT_SETTINGS.followMinRatioPercent;
+  if (!sync.blockedUsersDefaultMigrated) {
+    if (sync.blockedUserIds === '') migratedFollowDefaults.blockedUserIds = DEFAULT_SETTINGS.blockedUserIds;
+    migratedFollowDefaults.blockedUsersDefaultMigrated = true;
+  }
   if (Object.keys(migratedFollowDefaults).length) {
     Object.assign(merged, migratedFollowDefaults);
     await ext.storage.sync.set(migratedFollowDefaults);
