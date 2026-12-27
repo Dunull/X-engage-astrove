@@ -2609,6 +2609,10 @@
     }
     const flow = readFollowFlow();
     if (pageAutomation.autoFollowFull) {
+      if (isFollowUserSearchPage() && flow?.phase === 'discover-search') {
+        setAutomationStep('follow', 2);
+        return `正在搜索「${String(flow.searchTerm || '目标语言关键词')}」用户并筛选合格博主 · 已关注 ${Array.isArray(flow.followed) ? flow.followed.length : 0}`;
+      }
       const seed = seedFollowersPageHandle() || profilePageHandle();
       const followedCount = Array.isArray(flow?.followed) ? flow.followed.length : 0;
       const processedCount = Array.isArray(flow?.processed) ? flow.processed.length : 0;
@@ -5170,6 +5174,11 @@
     flow.processed = list.slice(-FOLLOW_MAX_PROCESSED);
   }
 
+  function isFollowUserSearchPage() {
+    return location.pathname === '/search'
+      && new URLSearchParams(location.search).get('f') === 'user';
+  }
+
   function seedFollowersPageHandle() {
     const match = location.pathname.match(/^\/([A-Za-z0-9_]{1,15})\/(?:verified_followers|followers)\/?$/);
     if (!match) return '';
@@ -5569,11 +5578,8 @@
     return candidates[candidates.length - 1];
   }
 
-  // 全自动关注 = 裂变模式：随机选择一个蓝 V 账号作为种子，进入其关注者列表。
-  // X 已不再随滚动继续加载关注者列表，因此不依赖无限滚动：处理当前页可见的
-  // 用户卡片（用 FxTwitter 补全粉丝/关注数并核对 蓝 V、粉丝 < 5000、
-  // 关注数 ≥ 粉丝 80%），关注成功后的账号会加入种子池，同时其关注者列表中
-  // 符合条件的蓝 V 也会补充进种子池，供下一轮随机挑一个账号继续裂变。
+  // 全自动关注优先从合格蓝 V 种子及其关注者裂变；种子耗尽时转为随机多关键词搜索，
+  // 按所选地区寻找新用户，并循环轮换关键词，不会反复回到自己的关注者列表。
   async function processFissionFollowFlow(flow) {
     if (!pageAutomation.autoFollowFull) return;
     if (followCooldownRemainingMs() > 0) return;
@@ -5583,6 +5589,11 @@
     if (cooldown > 0) {
       flow.nextAllowedAt = Math.max(Number(flow.nextAllowedAt) || 0, Date.now() + cooldown);
       saveFollowFlow(flow);
+      return;
+    }
+
+    if (isFollowUserSearchPage() && flow.phase === 'discover-search') {
+      await processFollowDiscoverySearch(flow);
       return;
     }
 
@@ -5762,6 +5773,73 @@
     return true;
   }
 
+  const FOLLOW_SEARCH_TERMS = {
+    zh: ['中文', '中国生活', '中文新闻', '中文博主', '普通话', '中文交流'],
+    ja: ['日本語', '東京', '日本', '日本人', '日本語学習', '日本の生活', '日本ニュース'],
+    en: ['English', 'news', 'technology', 'creator', 'daily life', 'community'],
+  };
+
+  function startFollowDiscoverySearch(flow) {
+    const regions = followFilters().region;
+    if (!regions.length) {
+      flow.nextAllowedAt = Date.now() + jitterDelay(FOLLOW_IDLE_RETRY_MS);
+      saveFollowFlow(flow);
+      setFollowAutomationStatusNotice('请至少选择一个博主地区后再继续自动关注', 8000);
+      return false;
+    }
+    const region = regions[Math.floor(Math.random() * regions.length)];
+    const terms = FOLLOW_SEARCH_TERMS[region] || FOLLOW_SEARCH_TERMS.ja;
+    const alternatives = terms.filter((candidate) => candidate !== flow.searchTerm);
+    const termPool = alternatives.length ? alternatives : terms;
+    const term = termPool[Math.floor(Math.random() * termPool.length)];
+    const url = new URL('/search', location.origin);
+    url.searchParams.set('q', term);
+    url.searchParams.set('src', 'typed_query');
+    url.searchParams.set('f', 'user');
+    flow.returnUrl = url.href;
+    flow.phase = 'discover-search';
+    flow.phaseHandle = '';
+    flow.searchStartedAt = Date.now();
+    flow.searchScrollAt = 0;
+    flow.searchTerm = term;
+    flow.nextAllowedAt = 0;
+    saveFollowFlow(flow);
+    setAutomationStep('follow', 1);
+    setFollowAutomationStatusNotice(`没有可继续裂变的种子，正在随机搜索「${term}」用户…`, 12000);
+    try { location.assign(url.href); } catch (_) { location.href = url.href; }
+    return true;
+  }
+
+  async function processFollowDiscoverySearch(flow) {
+    if (!pageAutomation.autoFollowFull || !isFollowUserSearchPage()) return false;
+    const elapsed = Date.now() - Number(flow.searchStartedAt || Date.now());
+    const { candidates, cardCount } = followPageCandidates(flow);
+    let remaining = candidates.slice();
+    while (remaining.length) {
+      const chosen = pickWeightedFollowCandidate(remaining);
+      if (!chosen) break;
+      remaining = remaining.filter((item) => item !== chosen);
+      const handled = await processFollowCandidate(flow, chosen);
+      if (handled) return true;
+      if (followCooldownRemainingMs() > 0 || Date.now() < Number(flow.nextAllowedAt || 0)) return false;
+      if (!pageAutomation.autoFollowFull) return false;
+    }
+
+    if (elapsed >= 35000) return startFollowDiscoverySearch(flow);
+    if (!cardCount && elapsed < 12000) {
+      flow.nextAllowedAt = Date.now() + jitterDelay(1800);
+      saveFollowFlow(flow);
+      return false;
+    }
+    if (Date.now() >= Number(flow.searchScrollAt || 0)) {
+      scrollTimelineBy(Math.max(480, Math.round(window.innerHeight * 0.72)));
+      flow.searchScrollAt = Date.now() + jitterDelay(4500);
+      saveFollowFlow(flow);
+    }
+    setFollowAutomationStatusNotice(`正在搜索「${flow.searchTerm || '日本語'}」的用户并筛选符合地区与蓝 V 条件的博主…`, 8000);
+    return false;
+  }
+
   async function maybeStartFissionFlow(flow) {
     if (!pageAutomation.autoFollowFull) return false;
     if (followCooldownRemainingMs() > 0) return false;
@@ -5787,11 +5865,7 @@
           pool = reusableSeeds;
         }
       }
-      if (!pool.length) {
-        flow.nextAllowedAt = Date.now() + jitterDelay(FOLLOW_IDLE_RETRY_MS);
-        saveFollowFlow(flow);
-        return false;
-      }
+      if (!pool.length) return startFollowDiscoverySearch(flow);
     }
 
     const seed = validHandle(pool[Math.floor(Math.random() * pool.length)]);
@@ -6925,8 +6999,9 @@
         if (pageAutomation.autoFollowFull) {
           const flow = normalizeFollowFlow(readFollowFlow());
           if (!shouldSkipFollowHumanPause() && await maybeHumanIdleBreak()) return;
-          if (!seedFollowersPageHandle()) await maybeStartFissionFlow(flow);
-          else await processFissionFollowFlow(flow);
+          if (seedFollowersPageHandle() || (isFollowUserSearchPage() && flow.phase === 'discover-search')) {
+            await processFissionFollowFlow(flow);
+          } else await maybeStartFissionFlow(flow);
           return;
         }
         if (settings.autoFollow) await processVisibleFollowMatches();
