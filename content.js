@@ -1789,10 +1789,10 @@
         && !article.parentElement?.closest('article[data-testid="tweet"], article'));
   }
 
-  function scrollTimelineBy(distance) {
+  function scrollTimelineBy(distance, behavior = 'smooth') {
     const amount = Math.max(200, Number(distance) || 0);
     const before = Number(window.scrollY) || 0;
-    window.scrollBy({ top: amount, behavior: 'smooth' });
+    window.scrollBy({ top: amount, behavior });
     const root = document.scrollingElement;
     if (root && root.scrollHeight > root.clientHeight + 2 && before === (Number(window.scrollY) || 0)) {
       root.scrollTop += amount;
@@ -4906,8 +4906,10 @@
     }
 
     if (Date.now() >= nextFullReplyHomeScrollAt) {
-      scrollTimelineBy(randomBetween(420, Math.max(500, Math.round(window.innerHeight * 0.78))));
-      nextFullReplyHomeScrollAt = Date.now() + randomBetween(700, 1300);
+      // Use an immediate scroll here: the reply scan ticks frequently, and repeated
+      // smooth-scroll requests can keep restarting the animation without advancing X's feed.
+      scrollTimelineBy(randomBetween(520, Math.max(650, Math.round(window.innerHeight * 0.82))), 'auto');
+      nextFullReplyHomeScrollAt = Date.now() + randomBetween(1500, 2200);
     }
     return false;
   }
