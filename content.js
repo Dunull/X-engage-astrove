@@ -28,7 +28,7 @@
     aiSelectedPromptId: 'default',
     aiTemporaryChat: true,
     replyLanguageMode: 'auto',
-    aiReplyLanguages: ['all'],
+    replyPostLanguage: 'auto',
     aiReplyCount: 5,
     maxChars: 15,
     uiFontScale: 1.2,
@@ -57,7 +57,7 @@
     followMinRatioPercent: 85,
     unfollowMaxPerRun: 50,
     ownHandles: '',
-    blockedUserIds: '',
+    blockedUserIds: 'whyyoutouzhele, SydneyDad1, wangzhian8848, fangshimin, HuXijin_GT, chenping_2018, YMN2018, shenyi_2018, ma_dugong, wangdan1989, wuerkaixi, tengbiao, realcaixia, iguangcheng, shenmacro, zhangjie_2020',
     autoFollow: false,
     leaderboardEnabled: true,
     leaderboardCount: 10,
@@ -2317,11 +2317,9 @@
   }
 
   function selectedReplyLanguages() {
-    const configured = Array.isArray(settings.aiReplyLanguages)
-      ? settings.aiReplyLanguages.filter((code) => code === 'all' || REPLY_LANGUAGE_OPTIONS.includes(code))
-      : ['all'];
-    if (configured.includes('all')) return REPLY_LANGUAGE_OPTIONS.slice();
-    return configured;
+    const filter = settings.replyPostLanguage || 'auto';
+    if (filter === 'auto' || filter === 'all') return REPLY_LANGUAGE_OPTIONS.slice();
+    return REPLY_LANGUAGE_OPTIONS.includes(filter) ? [filter] : REPLY_LANGUAGE_OPTIONS.slice();
   }
 
   function isAutomaticReplyLanguageAllowed(article) {
@@ -3824,22 +3822,28 @@
     return Boolean(handle && ownHandleSet().has(handle));
   }
 
-  function configuredBlockedUserIds() {
-    return new Set(String(settings.blockedUserIds || '').normalize('NFKC').split(/[,;\n]+/u)
-      .map((value) => value.trim())
-      .filter((value) => /^\d{1,30}$/.test(value)));
+  function configuredBlockedUsers() {
+    const values = String(settings.blockedUserIds || '').normalize('NFKC').split(/[,;\n]+/u)
+      .map((value) => value.trim().replace(/^@/, '').toLowerCase());
+    return {
+      ids: new Set(values.filter((value) => /^\d{1,30}$/.test(value))),
+      handles: new Set(values.filter((value) => /^[a-z0-9_]{1,15}$/.test(value))),
+    };
   }
 
   function blockedUserStatus(article) {
-    const rawBlockedIds = String(settings.blockedUserIds || '').normalize('NFKC').trim();
-    if (!rawBlockedIds) return 'clear';
-    const blockedIds = configuredBlockedUserIds();
-    if (!blockedIds.size) return 'invalid-list';
+    const rawBlockedUsers = String(settings.blockedUserIds || '').normalize('NFKC').trim();
+    if (!rawBlockedUsers) return 'clear';
+    const blockedUsers = configuredBlockedUsers();
+    if (!blockedUsers.ids.size && !blockedUsers.handles.size) return 'invalid-list';
+    const handle = String(authorHandle(article) || '').replace(/^@/, '').toLowerCase();
+    if (handle && blockedUsers.handles.has(handle)) return 'blocked';
+    if (handle && !blockedUsers.ids.size) return 'clear';
     const tweetId = getTweetId(article);
     const data = tweetId ? getTweetDataForArticle(article, tweetId) : null;
     const userId = String(data?.userId || '').normalize('NFKC').trim();
     if (!/^\d{1,30}$/.test(userId)) return 'unknown';
-    return blockedIds.has(userId) ? 'blocked' : 'clear';
+    return blockedUsers.ids.has(userId) ? 'blocked' : 'clear';
   }
 
   function shouldSkipBlockedAutomation(article, action) {
