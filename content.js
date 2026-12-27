@@ -5774,9 +5774,9 @@
   }
 
   const FOLLOW_SEARCH_TERMS = {
-    zh: ['中文', '中国生活', '中文新闻', '中文博主', '普通话', '中文交流'],
-    ja: ['日本語', '東京', '日本', '日本人', '日本語学習', '日本の生活', '日本ニュース'],
-    en: ['English', 'news', 'technology', 'creator', 'daily life', 'community'],
+    zh: ['中', '国', '人', '新', '生', '日', '上', '大', '我', '天'],
+    ja: ['あ', 'い', 'う', 'え', 'お', 'か', 'き', 'く', 'け', 'こ', 'さ', 'し', 'す', 'せ', 'そ', 'の', 'は', 'に', 'と', 'が', '日', '本', '人', '東', '京', '生', '私'],
+    en: ['a', 'e', 'i', 'o', 's', 't', 'n', 'r', 'h', 'l'],
   };
 
   function startFollowDiscoverySearch(flow) {
@@ -5819,8 +5819,20 @@
       const chosen = pickWeightedFollowCandidate(remaining);
       if (!chosen) break;
       remaining = remaining.filter((item) => item !== chosen);
+      flow.lastResult = '';
       const handled = await processFollowCandidate(flow, chosen);
-      if (handled) return true;
+      if (handled) {
+        if (flow.lastResult === 'followed') {
+          // Immediately resume the Japanese seed/follower cascade after finding
+          // and following a suitable account; search is only a fallback source.
+          flow.phase = 'idle';
+          flow.phaseHandle = '';
+          flow.searchStartedAt = 0;
+          flow.searchTerm = '';
+          saveFollowFlow(flow);
+        }
+        return true;
+      }
       if (followCooldownRemainingMs() > 0 || Date.now() < Number(flow.nextAllowedAt || 0)) return false;
       if (!pageAutomation.autoFollowFull) return false;
     }
@@ -5857,14 +5869,9 @@
         pool = [own];
       } else if (own && flow.seeds.includes(own) && !flow.failedSeeds.includes(own)) {
         pool = [own];
-      } else {
-        const reusableSeeds = flow.seeds.map((seed) => validHandle(seed)).filter((handle) => handle && handle !== own);
-        if (reusableSeeds.length) {
-          // Restart a round only across discovered creator seeds; never loop the current account's list.
-          flow.failedSeeds = flow.failedSeeds.filter((handle) => handle === own);
-          pool = reusableSeeds;
-        }
       }
+      // Once the personal bootstrap and every discovered creator seed are
+      // exhausted, fall back to a fresh user search instead of replaying them.
       if (!pool.length) return startFollowDiscoverySearch(flow);
     }
 
