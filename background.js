@@ -27,7 +27,7 @@ const DEFAULT_SETTINGS = {
   aiSelectedPromptId: 'default',
   aiTemporaryChat: true,
   replyLanguageMode: 'auto',
-  aiReplyLanguages: ['all'],
+  replyPostLanguage: 'auto',
   aiReplyCount: 5,
   maxChars: 15,
   uiFontScale: 1.2,

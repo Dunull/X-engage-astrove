@@ -28,7 +28,7 @@
     aiSelectedPromptId: 'default',
     aiTemporaryChat: true,
     replyLanguageMode: 'auto',
-    aiReplyLanguages: ['all'],
+    replyPostLanguage: 'auto',
     aiReplyCount: 5,
     maxChars: 15,
     uiFontScale: 1.2,
@@ -2317,11 +2317,9 @@
   }
 
   function selectedReplyLanguages() {
-    const configured = Array.isArray(settings.aiReplyLanguages)
-      ? settings.aiReplyLanguages.filter((code) => code === 'all' || REPLY_LANGUAGE_OPTIONS.includes(code))
-      : ['all'];
-    if (configured.includes('all')) return REPLY_LANGUAGE_OPTIONS.slice();
-    return configured;
+    const filter = settings.replyPostLanguage || 'auto';
+    if (filter === 'auto' || filter === 'all') return REPLY_LANGUAGE_OPTIONS.slice();
+    return REPLY_LANGUAGE_OPTIONS.includes(filter) ? [filter] : REPLY_LANGUAGE_OPTIONS.slice();
   }
 
   function isAutomaticReplyLanguageAllowed(article) {
