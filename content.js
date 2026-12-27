@@ -4265,9 +4265,9 @@
   }
 
   async function waitFullAutoStep(stepLabel = '操作') {
-    const isLongPause = Math.random() < 0.09;
-    const delay = isLongPause ? randomBetween(4000, 7500) : randomBetween(500, 2000);
-    if (isLongPause) bridgeSend('XEE_LOG', { line: `全自动回复在「${stepLabel}」前随机暂停 ${Math.round(delay / 1000)} 秒` });
+    const isLongPause = Math.random() < 0.025;
+    const delay = isLongPause ? randomBetween(1200, 2400) : randomBetween(180, 650);
+    if (isLongPause) bridgeSend('XEE_LOG', { line: `全自动回复在「${stepLabel}」前短暂停顿 ${Math.round(delay / 1000)} 秒` });
     await new Promise((resolve) => setTimeout(resolve, delay));
   }
 
@@ -4293,11 +4293,11 @@
       if (comments.length > 0 && signature === previousSignature) stablePasses += 1;
       else stablePasses = 0;
       // Allow X's lazy-loaded reply list to settle before using it as context.
-      if (comments.length > 0 && stablePasses >= 3 && Date.now() - startedAt >= 1100) return comments;
+      if (comments.length > 0 && stablePasses >= 2 && Date.now() - startedAt >= 450) return comments;
       previousSignature = signature;
-      await new Promise((resolve) => setTimeout(resolve, 300));
+      await new Promise((resolve) => setTimeout(resolve, 150));
     }
-    const stableAtTimeout = comments.length > 0 && stablePasses >= 3 && Date.now() - startedAt >= 1100;
+    const stableAtTimeout = comments.length > 0 && stablePasses >= 2 && Date.now() - startedAt >= 450;
     return stableAtTimeout ? comments : [];
   }
 
@@ -4907,7 +4907,7 @@
 
     if (Date.now() >= nextFullReplyHomeScrollAt) {
       scrollTimelineBy(randomBetween(420, Math.max(500, Math.round(window.innerHeight * 0.78))));
-      nextFullReplyHomeScrollAt = Date.now() + randomBetween(3200, 5200);
+      nextFullReplyHomeScrollAt = Date.now() + randomBetween(700, 1300);
     }
     return false;
   }
@@ -5660,8 +5660,8 @@
     // 关注者页面刚打开时卡片可能尚未渲染；在超时窗口内先等待用户卡片出现，
     // 避免刚到页面就判定种子已处理完并立刻跳走。
     const elapsed = Date.now() - Number(flow.phaseStartedAt || Date.now());
-    if (!cardCount && elapsed < 15000) {
-      flow.nextAllowedAt = Date.now() + jitterDelay(2200);
+    if (!cardCount && elapsed < 6000) {
+      flow.nextAllowedAt = Date.now() + jitterDelay(900);
       saveFollowFlow(flow);
       return;
     }
@@ -5774,9 +5774,9 @@
   }
 
   const FOLLOW_SEARCH_TERMS = {
-    zh: ['中文', '中国生活', '中文新闻', '中文博主', '普通话', '中文交流'],
-    ja: ['日本語', '東京', '日本', '日本人', '日本語学習', '日本の生活', '日本ニュース'],
-    en: ['English', 'news', 'technology', 'creator', 'daily life', 'community'],
+    zh: ['中', '国', '人', '新', '生', '日', '上', '大', '我', '天'],
+    ja: ['あ', 'い', 'う', 'え', 'お', 'か', 'き', 'く', 'け', 'こ', 'さ', 'し', 'す', 'せ', 'そ', 'の', 'は', 'に', 'と', 'が', '日', '本', '人', '東', '京', '生', '私'],
+    en: ['a', 'e', 'i', 'o', 's', 't', 'n', 'r', 'h', 'l'],
   };
 
   function startFollowDiscoverySearch(flow) {
@@ -5819,21 +5819,33 @@
       const chosen = pickWeightedFollowCandidate(remaining);
       if (!chosen) break;
       remaining = remaining.filter((item) => item !== chosen);
+      flow.lastResult = '';
       const handled = await processFollowCandidate(flow, chosen);
-      if (handled) return true;
+      if (handled) {
+        if (flow.lastResult === 'followed') {
+          // Immediately resume the Japanese seed/follower cascade after finding
+          // and following a suitable account; search is only a fallback source.
+          flow.phase = 'idle';
+          flow.phaseHandle = '';
+          flow.searchStartedAt = 0;
+          flow.searchTerm = '';
+          saveFollowFlow(flow);
+        }
+        return true;
+      }
       if (followCooldownRemainingMs() > 0 || Date.now() < Number(flow.nextAllowedAt || 0)) return false;
       if (!pageAutomation.autoFollowFull) return false;
     }
 
-    if (elapsed >= 35000) return startFollowDiscoverySearch(flow);
-    if (!cardCount && elapsed < 12000) {
-      flow.nextAllowedAt = Date.now() + jitterDelay(1800);
+    if (elapsed >= 18000) return startFollowDiscoverySearch(flow);
+    if (!cardCount && elapsed < 5000) {
+      flow.nextAllowedAt = Date.now() + jitterDelay(800);
       saveFollowFlow(flow);
       return false;
     }
     if (Date.now() >= Number(flow.searchScrollAt || 0)) {
       scrollTimelineBy(Math.max(480, Math.round(window.innerHeight * 0.72)));
-      flow.searchScrollAt = Date.now() + jitterDelay(4500);
+      flow.searchScrollAt = Date.now() + jitterDelay(1400);
       saveFollowFlow(flow);
     }
     setFollowAutomationStatusNotice(`正在搜索「${flow.searchTerm || '日本語'}」的用户并筛选符合地区与蓝 V 条件的博主…`, 8000);
@@ -5857,14 +5869,9 @@
         pool = [own];
       } else if (own && flow.seeds.includes(own) && !flow.failedSeeds.includes(own)) {
         pool = [own];
-      } else {
-        const reusableSeeds = flow.seeds.map((seed) => validHandle(seed)).filter((handle) => handle && handle !== own);
-        if (reusableSeeds.length) {
-          // Restart a round only across discovered creator seeds; never loop the current account's list.
-          flow.failedSeeds = flow.failedSeeds.filter((handle) => handle === own);
-          pool = reusableSeeds;
-        }
       }
+      // Once the personal bootstrap and every discovered creator seed are
+      // exhausted, fall back to a fresh user search instead of replaying them.
       if (!pool.length) return startFollowDiscoverySearch(flow);
     }
 
