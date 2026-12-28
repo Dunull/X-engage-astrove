@@ -74,6 +74,14 @@
   let settings = { ...SETTINGS_DEFAULTS };
   let pageAutomation = { ...PAGE_AUTOMATION_DEFAULTS };
   const tweetDataStore = new Map();
+  const VIEW_HISTORY_STORAGE_KEY = 'xee-view-history-v1';
+  const VIEW_SAMPLE_INTERVAL_MS = 60 * 1000;
+  const VIEW_HISTORY_WINDOW_MS = 2 * 60 * 60 * 1000;
+  const VIEW_HISTORY_MAX_TWEETS = 400;
+  const VIEW_HISTORY_MAX_SAMPLES = 130;
+  const tweetViewHistory = new Map();
+  let viewHistoryLoaded = false;
+  let viewHistorySaveTimer = 0;
   const articleTweetIds = new WeakMap();
   const articlesByTweetId = new Map();
   const pendingArticles = new Set();
@@ -381,6 +389,65 @@
     return snowflakeToIso(id);
   }
 
+  function loadTweetViewHistory() {
+    if (viewHistoryLoaded) return;
+    viewHistoryLoaded = true;
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(VIEW_HISTORY_STORAGE_KEY) || '{}');
+      const cutoff = Date.now() - VIEW_HISTORY_WINDOW_MS;
+      for (const [id, rawSamples] of Object.entries(saved || {})) {
+        if (!/^\d{1,30}$/.test(id) || !Array.isArray(rawSamples)) continue;
+        const samples = rawSamples
+          .map((sample) => ({ at: Number(sample?.[0]), views: Number(sample?.[1]) }))
+          .filter((sample) => Number.isFinite(sample.at) && sample.at >= cutoff
+            && Number.isFinite(sample.views) && sample.views >= 0)
+          .slice(-VIEW_HISTORY_MAX_SAMPLES);
+        if (samples.length) tweetViewHistory.set(id, samples);
+      }
+      while (tweetViewHistory.size > VIEW_HISTORY_MAX_TWEETS) {
+        tweetViewHistory.delete(tweetViewHistory.keys().next().value);
+      }
+    } catch (_) {}
+  }
+
+  function saveTweetViewHistorySoon() {
+    if (viewHistorySaveTimer) return;
+    viewHistorySaveTimer = setTimeout(() => {
+      viewHistorySaveTimer = 0;
+      try {
+        const saved = {};
+        for (const [id, samples] of tweetViewHistory) {
+          saved[id] = samples.map((sample) => [sample.at, sample.views]);
+        }
+        sessionStorage.setItem(VIEW_HISTORY_STORAGE_KEY, JSON.stringify(saved));
+      } catch (_) {}
+    }, 1200);
+  }
+
+  function recordTweetViewSample(data, now = Date.now()) {
+    const id = String(data?.id || '');
+    const views = Number(data?.views);
+    if (!/^\d{1,30}$/.test(id) || !Number.isFinite(views) || views < 0) return [];
+    loadTweetViewHistory();
+    let samples = tweetViewHistory.get(id) || [];
+    const latest = samples[samples.length - 1];
+    if (latest && views < latest.views) return samples;
+    if (latest && now - latest.at < VIEW_SAMPLE_INTERVAL_MS) {
+      if (views !== latest.views) samples[samples.length - 1] = { at: latest.at, views };
+    } else {
+      samples.push({ at: now, views });
+    }
+    const cutoff = now - VIEW_HISTORY_WINDOW_MS;
+    samples = samples.filter((sample) => sample.at >= cutoff).slice(-VIEW_HISTORY_MAX_SAMPLES);
+    tweetViewHistory.delete(id);
+    tweetViewHistory.set(id, samples);
+    while (tweetViewHistory.size > VIEW_HISTORY_MAX_TWEETS) {
+      tweetViewHistory.delete(tweetViewHistory.keys().next().value);
+    }
+    saveTweetViewHistorySoon();
+    return samples;
+  }
+
   function storeTweetData(data) {
     if (!data?.id) return false;
     const id = String(data.id);
@@ -406,6 +473,7 @@
         .some((key) => next[key] !== old[key]);
     if (!changed) return false;
     tweetDataStore.set(id, next);
+    if (next.views !== null && next.views !== undefined) recordTweetViewSample(next);
     return true;
   }
 
@@ -415,7 +483,7 @@
     const legacy = tweet.legacy || {};
     const details = tweet.details || null;
     const counts = tweet.counts || null;
-    const id = String(legacy.id_str || tweet.rest_id || tweet.id_str || '');
+    const id = String(legacy.id_str || tweet.rest_id || tweet.id_str || tweet.id || '');
     const hasTweetShape = legacy.full_text !== undefined
       || legacy.favorite_count !== undefined
       || legacy.in_reply_to_status_id_str !== undefined
@@ -424,11 +492,18 @@
       || tweet.note_tweet !== undefined
       || tweet.article !== undefined
       || counts?.favorite_count !== undefined
+      || tweet.public_metrics !== undefined
+      || tweet.organic_metrics !== undefined
+      || tweet.non_public_metrics !== undefined
       || details?.full_text !== undefined
       || String(tweet.__typename || '').includes('Tweet');
     if (!id || !hasTweetShape) return null;
 
-    const rawViews = tweet.views?.count
+    const officialImpressions = tweet.organic_metrics?.impression_count
+      ?? tweet.non_public_metrics?.impression_count
+      ?? tweet.public_metrics?.impression_count;
+    const rawViews = officialImpressions
+      ?? tweet.views?.count
       ?? tweet.view_count?.count
       ?? tweet.view_counts?.count
       ?? tweet.ext_views?.count
@@ -463,10 +538,11 @@
       conversationId: String(legacy.conversation_id_str || legacy.conversation_id || tweet.conversation_id_str || tweet.conversation_id || ''),
       lang: String(legacy.lang || tweet.lang || ''),
       views,
-      likes: parseMetric(counts?.favorite_count ?? legacy.favorite_count) ?? 0,
-      retweets: parseMetric(counts?.retweet_count ?? legacy.retweet_count) ?? 0,
-      replies: parseMetric(counts?.reply_count ?? legacy.reply_count) ?? 0,
-      bookmarks: parseMetric(counts?.bookmark_count ?? legacy.bookmark_count) ?? 0,
+      viewsSource: officialImpressions === null || officialImpressions === undefined ? 'timeline' : 'official-analytics-metrics',
+      likes: parseMetric(counts?.favorite_count ?? legacy.favorite_count ?? tweet.public_metrics?.like_count) ?? 0,
+      retweets: parseMetric(counts?.retweet_count ?? legacy.retweet_count ?? tweet.public_metrics?.retweet_count) ?? 0,
+      replies: parseMetric(counts?.reply_count ?? legacy.reply_count ?? tweet.public_metrics?.reply_count) ?? 0,
+      bookmarks: parseMetric(counts?.bookmark_count ?? legacy.bookmark_count ?? tweet.public_metrics?.bookmark_count) ?? 0,
       createdAt,
       text: tweet.note_tweet?.note_tweet_results?.result?.text
         || details?.full_text || legacy.full_text || tweet.full_text || '',
@@ -904,20 +980,32 @@
     return Math.round(n).toLocaleString();
   }
 
-  // 与上游 X Viral Monitor 一致，流速是总浏览量除以帖子存活小时数。
-  // 不依赖本地浏览历史/当前页面采样，确保时间线、帖子详情和热榜使用同一算法。
+  // X 的累计浏览量没有公开的通用小时级历史曲线；扩展保存带时间戳的 X 浏览量快照，
+  // 满一小时后按小时窗口内的差值计算。窗口不足一小时的新帖用累计浏览量和存活时间外推。
   function heatWindowLabel() {
-    return '发布以来平均';
+    return '最近一小时';
+  }
+
+  function recentHourlyViews(data, now = Date.now()) {
+    const id = String(data?.id || '');
+    const views = Number(data?.views);
+    if (!id || !Number.isFinite(views) || views < 0) return null;
+    const samples = recordTweetViewSample(data, now);
+    return window.__xeeHeatMath?.calculateHourlyViews({
+      views,
+      createdAt: data.createdAt,
+      samples,
+      now,
+    }) || null;
   }
 
   function computeHeat(data) {
     if (!data || data.views === null || data.views === undefined || !data.createdAt) return null;
-    const created = new Date(data.createdAt).getTime();
-    if (!Number.isFinite(created)) return null;
     const views = Number(data.views);
     if (!Number.isFinite(views) || views < 0) return null;
-    const ageHours = Math.max((Date.now() - created) / 3600000, 0.1);
-    const velocity = views / ageHours;
+    const hourly = recentHourlyViews(data);
+    if (!hourly) return null;
+    const velocity = hourly.velocity;
     const engagementRate = views > 0
       ? (Number(data.likes || 0) + Number(data.retweets || 0) + Number(data.replies || 0)) / views
       : 0;
@@ -932,7 +1020,7 @@
       + Math.min(rtRatio / 0.5, 1) * 20
       + Math.min(bmRatio / 0.3, 1) * 15,
     ));
-    return { velocity, score, views, replies: Number(data.replies || 0), retweets: Number(data.retweets || 0), likes: Number(data.likes || 0), replyRate, retweetRate, likeRate };
+    return { velocity, estimated: hourly.estimated, score, views, replies: Number(data.replies || 0), retweets: Number(data.retweets || 0), likes: Number(data.likes || 0), replyRate, retweetRate, likeRate };
   }
 
   // 互动率标签：回复/转推/点赞分别除以浏览量，阈值以百分比在设置中配置。
@@ -1056,6 +1144,8 @@
       badge.setAttribute('role', 'status');
     }
     badge.className = 'xee-heat-badge';
+    badge.classList.remove('xee-no-data', 'xee-tier-viral', 'xee-tier-trending', 'xee-tier-normal', 'xee-tier-wilted',
+      'xee-badge--red', 'xee-badge--orange', 'xee-badge--green', 'xee-badge--wilted');
     badge.dataset.style = settings.badgeStyle || 'pill-solid';
 
     const heat = computeHeat(data);
@@ -1063,8 +1153,10 @@
       badge.classList.add('xee-no-data');
       delete badge.dataset.prefix;
       delete badge.dataset.velocity;
-      badge.textContent = '热度待获取';
-      badge.title = `X 尚未在此页面提供浏览量，获取到浏览量后会显示${heatWindowLabel()}的每小时浏览速度`;
+      badge.textContent = data?.views !== null && data?.views !== undefined ? '热度采集中' : '热度待获取';
+      badge.title = data?.views !== null && data?.views !== undefined
+        ? '已获取 X 累计浏览量；较旧帖子需要采集满一小时浏览量快照后才能计算真实小时增量。'
+        : `X 尚未在此页面提供浏览量，获取到浏览量后会显示${heatWindowLabel()}新增浏览速度`;
     } else {
       const tier = tierFor(heat.velocity);
       const color = tier.tier === 'viral' ? 'red'
@@ -1092,7 +1184,9 @@
       const rateNote = rateTags.length
         ? ` · ${rateTags.map((tag) => `${tag.label}（${tag.rate}%）`).join(' ')}`
         : '';
-      badge.title = `${tier.label} · ${formatCount(data.views)} 次浏览 · ${heatWindowLabel()}约 ${formatCount(heat.velocity)} 次浏览/小时 · 热度指数 ${heat.score}/100 · ${formatCount(data.bookmarks || 0)} 书签${rateNote}`;
+      const velocitySource = heat.estimated ? '按发帖至今浏览量外推' : '最近一小时新增浏览';
+      const viewsSource = data.viewsSource === 'official-analytics-metrics' ? 'X 官方分析指标' : 'X 时间线累计指标';
+      badge.title = `${tier.label} · ${formatCount(data.views)} 次累计浏览（${viewsSource}）· ${velocitySource}约 ${formatCount(heat.velocity)} 次/小时 · 热度指数 ${heat.score}/100 · ${formatCount(data.bookmarks || 0)} 书签${rateNote}`;
     }
     return badge;
   }
