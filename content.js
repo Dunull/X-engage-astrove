@@ -95,6 +95,8 @@
   let renderQueued = false;
   let fullRenderRequested = false;
   let automationRunning = false;
+  let preferFullReplyOnNextTick = true;
+  let fullReplyScanDiagnosticAt = 0;
   let automationTimer = null;
   let leaderboardEl = null;
   let leaderboardRaf = 0;
@@ -2667,6 +2669,14 @@
       return phaseText[phase][0];
     }
     const runProgress = `本次已回复 ${fullReplyRunCount()}/${fullReplyPerRunLimitValue()}`;
+    if (activeRelationFeature()) {
+      setAutomationStep('reply', 1);
+      return '批量关注列表操作正在使用当前标签页，回复扫描暂时等待';
+    }
+    if (pageAutomation.autoFollowFull) {
+      setAutomationStep('reply', 1);
+      return '全自动关注正在使用当前标签页，回复扫描暂时等待';
+    }
     setAutomationStep('reply', 1);
     return isHomeTimelineRoute()
       ? `正在扫描时间线，寻找符合条件的帖子 · ${runProgress}`
@@ -4881,8 +4891,12 @@
       return false;
     }
 
+    let visibleArticles = 0;
+    let eligibleArticles = 0;
+    let alreadyHandledArticles = 0;
     for (const article of topLevelArticles()) {
       if (!isVisible(article)) continue;
+      visibleArticles += 1;
       const tweetId = getTweetId(article);
       if (!tweetId || fullReplyWasVisited(tweetId) || isPromotedArticle(article) || !getPostText(article)) continue;
       if (!authorHandle(article) || isOwnPost(article)) continue;
@@ -4892,7 +4906,10 @@
         continue;
       }
       if (shouldSkipBlockedAutomation(article, '全自动回复')) continue;
-      if (await isDone(tweetId, 'reply') || await isDone(tweetId, 'draft')) {
+      eligibleArticles += 1;
+      const [replyDone, draftDone] = await Promise.all([isDone(tweetId, 'reply'), isDone(tweetId, 'draft')]);
+      if (replyDone || draftDone) {
+        alreadyHandledArticles += 1;
         rememberFullReplyVisited(tweetId);
         continue;
       }
@@ -4915,6 +4932,10 @@
       return true;
     }
 
+    if (Date.now() - fullReplyScanDiagnosticAt >= 15000) {
+      fullReplyScanDiagnosticAt = Date.now();
+      bridgeSend('XEE_LOG', { line: `全自动回复扫描状态：视口内帖子 ${visibleArticles} 条，符合基础条件 ${eligibleArticles} 条，已处理/已回复 ${alreadyHandledArticles} 条` });
+    }
     if (Date.now() >= nextFullReplyHomeScrollAt) {
       // Use an immediate scroll here: the reply scan ticks frequently, and repeated
       // smooth-scroll requests can keep restarting the animation without advancing X's feed.
@@ -7051,8 +7072,21 @@
     }
     if (readRelationFlow()) clearRelationFlow();
 
+    const fullReplyFlow = readFullReplyFlow();
+    const shouldProcessFullReply = pageAutomation.autoReplyFull
+      || fullReplyFlow?.phase === 'returning'
+      || fullReplyFlow?.phase === 'submitting'
+      || (fullReplyFlow?.phase === 'manual-review' && isHomeTimelineRoute());
     const activeFollow = pageAutomation.autoFollowFull || settings.autoFollow;
-    if (activeFollow) {
+    let runFollowThisTick = activeFollow;
+    // The basic auto-follow mode only acts on the visible timeline and can safely
+    // share it with reply discovery. Full fission/list automation navigates away,
+    // so keep it exclusive and report that pause instead of claiming to scan.
+    if (settings.autoFollow && !pageAutomation.autoFollowFull && shouldProcessFullReply) {
+      runFollowThisTick = !preferFullReplyOnNextTick;
+      preferFullReplyOnNextTick = !preferFullReplyOnNextTick;
+    }
+    if (runFollowThisTick) {
       automationRunning = true;
       try {
         if (pageAutomation.autoFollowFull) {
@@ -7071,11 +7105,6 @@
     }
     if (!pageAutomation.autoFollowFull && readFollowFlow()) clearFollowFlow();
 
-    const fullReplyFlow = readFullReplyFlow();
-    const shouldProcessFullReply = pageAutomation.autoReplyFull
-      || fullReplyFlow?.phase === 'returning'
-      || fullReplyFlow?.phase === 'submitting'
-      || (fullReplyFlow?.phase === 'manual-review' && isHomeTimelineRoute());
     if (!shouldProcessFullReply) return;
     automationRunning = true;
     try { await processFullAutoReply(); }
