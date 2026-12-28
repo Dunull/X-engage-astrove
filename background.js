@@ -7,17 +7,17 @@ const ext = typeof browser !== 'undefined' ? browser : chrome;
 const DEFAULT_SETTINGS = {
   trendingThreshold: 1000,
   viralThreshold: 10000,
-  stalledThreshold: 50,
+  stalledThreshold: 100,
   highReplyRate: 1,
   highRetweetRate: 0.5,
   highLikeRate: 3,
   badgeStyle: 'pill-solid',
-  aiProvider: 'x-grok',
-  aiModel: 'grok-3-latest',
+  aiProvider: 'gemini',
+  aiModel: 'gemini-3.5-flash-lite',
   aiBaseUrl: 'https://api.openai.com/v1',
   aiOllamaUrl: 'http://127.0.0.1:11434/api/generate',
   aiOllamaModel: 'qwen2.5:3b',
-  aiSysPrompt: '你是社交平台上的普通网友，用简体中文随口回一句评论。只输出这一句评论本身，最多{max}个字，口语化、像跟朋友聊天，不要引号、不要表情、不要话题标签、不要句末句号。',
+  aiSysPrompt: 'あなたはSNSを利用する普通のユーザーです。自然で親しみやすい日本語の返信を一文だけ作成してください。返信本文のみを出力し、最大{max}文字、引用符・絵文字・ハッシュタグ・文末の句点は使わないでください。',
   aiPromptTemplates: [
     { id: 'default', name: '默认评论', prompt: '[推文内容]\n\n为我生成针对该推文的{count}条评论，每条评论用代码块包裹' },
     { id: 'short', name: '短评（15字内）', prompt: '[推文内容]\n\n生成{count}条15字以内的口语短评，每条用代码块包裹' },
@@ -26,8 +26,8 @@ const DEFAULT_SETTINGS = {
   ],
   aiSelectedPromptId: 'default',
   aiTemporaryChat: true,
-  replyLanguageMode: 'auto',
-  replyPostLanguage: ['auto'],
+  replyLanguageMode: 'ja',
+  replyPostLanguage: ['ja'],
   aiReplyCount: 5,
   maxChars: 15,
   uiFontScale: 1.2,
@@ -50,7 +50,7 @@ const DEFAULT_SETTINGS = {
   followIntervalMs: 250,
   followCooldownMinMs: 120000,
   followCooldownMaxMs: 120000,
-  followRegion: ['zh', 'ja', 'en'],
+  followRegion: ['ja'],
   followMaxFollowers: 2000,
   followMaxFollowing: 2000,
   followMinRatioPercent: 85,
@@ -104,6 +104,24 @@ async function getSettings() {
   const local = await ext.storage.local.get(['aiApiKey']);
   const merged = { ...DEFAULT_SETTINGS, ...sync };
   const migratedFollowDefaults = {};
+  // Move untouched legacy defaults to the requested Japanese/Gemini defaults,
+  // while preserving any setting that differs from the previous defaults.
+  if (sync.aiProvider === 'x-grok' && sync.aiModel === 'grok-3-latest') {
+    migratedFollowDefaults.aiProvider = DEFAULT_SETTINGS.aiProvider;
+    migratedFollowDefaults.aiModel = DEFAULT_SETTINGS.aiModel;
+  }
+  if (sync.replyLanguageMode === 'auto') migratedFollowDefaults.replyLanguageMode = 'ja';
+  if (Array.isArray(sync.replyPostLanguage) && sync.replyPostLanguage.length === 1 && sync.replyPostLanguage[0] === 'auto') {
+    migratedFollowDefaults.replyPostLanguage = ['ja'];
+  }
+  if (Array.isArray(sync.followRegion) && sync.followRegion.length === 3
+    && ['zh', 'ja', 'en'].every((region) => sync.followRegion.includes(region))) {
+    migratedFollowDefaults.followRegion = ['ja'];
+  }
+  if (sync.stalledThreshold === 50) migratedFollowDefaults.stalledThreshold = 100;
+  if (sync.aiSysPrompt === '你是社交平台上的普通网友，用简体中文随口回一句评论。只输出这一句评论本身，最多{max}个字，口语化、像跟朋友聊天，不要引号、不要表情、不要话题标签、不要句末句号。') {
+    migratedFollowDefaults.aiSysPrompt = DEFAULT_SETTINGS.aiSysPrompt;
+  }
   if (sync.followMaxFollowers === 5000) migratedFollowDefaults.followMaxFollowers = DEFAULT_SETTINGS.followMaxFollowers;
   if (sync.followMaxFollowing === 1000000) migratedFollowDefaults.followMaxFollowing = DEFAULT_SETTINGS.followMaxFollowing;
   if (sync.followMinRatioPercent === 80) migratedFollowDefaults.followMinRatioPercent = DEFAULT_SETTINGS.followMinRatioPercent;

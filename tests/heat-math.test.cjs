@@ -14,21 +14,28 @@ test('computes lifetime average hourly views independently of the recent estimat
   }), 600);
 });
 
-test('estimates one-hour views from at least one minute of observed growth', () => {
+test('estimates one-hour views immediately from observed growth without a one-minute wait', () => {
   const result = calculateHourlyViews({
-    views: 1020,
-    samples: [{ at: now - MINUTE, views: 1000 }],
+    views: 1010,
+    samples: [
+      { at: now - 10_000, views: 1000 },
+      { at: now, views: 1010 },
+    ],
     now,
   });
-  assert.deepEqual(result, { velocity: 1200, estimated: true, sampledDuration: MINUTE });
+  assert.deepEqual(result, { velocity: 3600, estimated: true, sampledDuration: 10_000 });
 });
 
-test('waits until the minimum one-minute sample is available', () => {
-  assert.equal(calculateHourlyViews({
-    views: 1020,
-    samples: [{ at: now - MINUTE + 1, views: 1000 }],
+test('a longer observation window smooths the same view increase', () => {
+  const result = calculateHourlyViews({
+    views: 1010,
+    samples: [
+      { at: now - 30 * MINUTE, views: 1000 },
+      { at: now, views: 1010 },
+    ],
     now,
-  }), null);
+  });
+  assert.deepEqual(result, { velocity: 20, estimated: true, sampledDuration: 30 * MINUTE });
 });
 
 test('uses interpolated cumulative views at the one-hour cutoff when history exists', () => {
@@ -45,10 +52,10 @@ test('uses interpolated cumulative views at the one-hour cutoff when history exi
   assert.deepEqual(result, { velocity: 1100, estimated: false, sampledDuration: HOUR });
 });
 
-test('does not estimate from less than one minute of history for an old post', () => {
-  assert.equal(calculateHourlyViews({
+test('does not require a minimum sampling duration for an old post', () => {
+  assert.deepEqual(calculateHourlyViews({
     views: 900_000,
     samples: [{ at: now - 10_000, views: 900_000 }],
     now,
-  }), null);
+  }), { velocity: 0, estimated: true, sampledDuration: 10_000 });
 });

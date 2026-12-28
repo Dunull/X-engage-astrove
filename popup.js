@@ -3,17 +3,17 @@ const ext = typeof browser !== 'undefined' ? browser : chrome;
 const DEFAULTS = {
   trendingThreshold: 1000,
   viralThreshold: 10000,
-  stalledThreshold: 50,
+  stalledThreshold: 100,
   highReplyRate: 1,
   highRetweetRate: 0.5,
   highLikeRate: 3,
   badgeStyle: 'pill-solid',
-  aiProvider: 'x-grok',
-  aiModel: 'grok-3-latest',
+  aiProvider: 'gemini',
+  aiModel: 'gemini-3.5-flash-lite',
   aiBaseUrl: 'https://api.openai.com/v1',
   aiOllamaUrl: 'http://127.0.0.1:11434/api/generate',
   aiOllamaModel: 'qwen2.5:3b',
-  aiSysPrompt: '你是社交平台上的普通网友，用简体中文随口回一句评论。只输出这一句评论本身，最多{max}个字，口语化、像跟朋友聊天，不要引号、不要表情、不要话题标签、不要句末句号。',
+  aiSysPrompt: 'あなたはSNSを利用する普通のユーザーです。自然で親しみやすい日本語の返信を一文だけ作成してください。返信本文のみを出力し、最大{max}文字、引用符・絵文字・ハッシュタグ・文末の句点は使わないでください。',
   aiPromptTemplates: [
     { id: 'default', name: '默认评论', prompt: '[推文内容]\n\n为我生成针对该推文的{count}条评论，每条评论用代码块包裹' },
     { id: 'short', name: '短评（15字内）', prompt: '[推文内容]\n\n生成{count}条15字以内的口语短评，每条用代码块包裹' },
@@ -22,8 +22,8 @@ const DEFAULTS = {
   ],
   aiSelectedPromptId: 'default',
   aiTemporaryChat: true,
-  replyLanguageMode: 'auto',
-  replyPostLanguage: ['auto'],
+  replyLanguageMode: 'ja',
+  replyPostLanguage: ['ja'],
   aiReplyCount: 5,
   uiFontScale: 1.2,
   autoLike: false,
@@ -45,7 +45,7 @@ const DEFAULTS = {
   followIntervalMs: 250,
   followCooldownMinMs: 120000,
   followCooldownMaxMs: 120000,
-  followRegion: ['zh', 'ja', 'en'],
+  followRegion: ['ja'],
   followMaxFollowers: 2000,
   followMaxFollowing: 2000,
   followMinRatioPercent: 85,
@@ -293,8 +293,8 @@ function fillForm() {
   setValue('ai-key', settings.aiApiKey || '');
   setValue('system-prompt', settings.aiSysPrompt);
   setValue('temporary-chat', settings.aiTemporaryChat);
-  setValue('reply-language-mode', settings.replyLanguageMode || 'auto');
-  const postLanguages = normalizeSelection(settings.replyPostLanguage, ['auto', ...REPLY_POST_LANGUAGES], ['auto'], ['auto']);
+  setValue('reply-language-mode', settings.replyLanguageMode || 'ja');
+  const postLanguages = normalizeSelection(settings.replyPostLanguage, ['auto', ...REPLY_POST_LANGUAGES], ['ja'], ['ja']);
   for (const language of ['auto', ...REPLY_POST_LANGUAGES]) {
     setValue(`reply-post-language-${language}`, postLanguages.includes(language));
   }
@@ -317,7 +317,7 @@ function fillForm() {
   setDurationValue('human-idle-min', settings.humanIdleMinMs, 1000);
   setDurationValue('human-idle-max', settings.humanIdleMaxMs, 1000);
   setValue('auto-follow', settings.autoFollow);
-  const followRegions = normalizeSelection(settings.followRegion, FOLLOW_REGION_LANGUAGES, FOLLOW_REGION_LANGUAGES, FOLLOW_REGION_LANGUAGES);
+  const followRegions = normalizeSelection(settings.followRegion, FOLLOW_REGION_LANGUAGES, ['ja'], ['ja']);
   for (const region of FOLLOW_REGION_LANGUAGES) setValue(`follow-region-${region}`, followRegions.includes(region));
   setValue('follow-max-followers', settings.followMaxFollowers);
   setValue('follow-max-following', settings.followMaxFollowing);
