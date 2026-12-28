@@ -88,6 +88,7 @@
         "lib/net-hook.js",
         "lib/xct.js",
         "lib/grok.js",
+        "lib/heat-math.js",
         "content.js"
       ],
       "css": [
