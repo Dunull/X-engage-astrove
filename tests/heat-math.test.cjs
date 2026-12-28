@@ -52,10 +52,12 @@ test('uses interpolated cumulative views at the one-hour cutoff when history exi
   assert.deepEqual(result, { velocity: 1100, estimated: false, sampledDuration: HOUR });
 });
 
-test('does not require a minimum sampling duration for an old post', () => {
+test('keeps zero hidden until at least one minute confirms unchanged views', () => {
+  const sample = { at: now - 10_000, views: 900_000 };
+  assert.equal(calculateHourlyViews({ views: 900_000, samples: [sample], now }), null);
   assert.deepEqual(calculateHourlyViews({
     views: 900_000,
-    samples: [{ at: now - 10_000, views: 900_000 }],
+    samples: [{ at: now - MINUTE - 1, views: 900_000 }],
     now,
-  }), { velocity: 0, estimated: true, sampledDuration: 10_000 });
+  }), { velocity: 0, estimated: true, sampledDuration: MINUTE + 1 });
 });

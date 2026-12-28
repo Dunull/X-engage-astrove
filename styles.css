@@ -362,10 +362,15 @@ html[data-xee-theme="dark"] .xee-engagement-percent[data-xee-engagement-percent=
 .xee-leaderboard-author { overflow: hidden; color: #45404c; font-size: var(--xee-font-size-11px, 13.2px); font-weight: 750; text-overflow: ellipsis; white-space: nowrap; }
 .xee-leaderboard-preview { overflow: hidden; color: #817b87; font-size: var(--xee-font-size-10-5px, 12.6px); line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
 .xee-leaderboard-metrics { display: flex; flex: 0 0 auto; flex-direction: column; align-items: flex-end; gap: 3px; }
-.xee-leaderboard-velocity { color: #3c8059; font-size: var(--xee-font-size-11px, 13.2px); font-variant-numeric: tabular-nums; font-weight: 800; white-space: nowrap; }
+.xee-leaderboard-rates { display: flex; align-items: baseline; justify-content: flex-end; gap: 7px; white-space: nowrap; }
+.xee-leaderboard-velocity { color: #3c8059; font-size: var(--xee-font-size-12px, 14.4px); font-variant-numeric: tabular-nums; font-weight: 800; white-space: nowrap; }
 .xee-leaderboard-row--wilted .xee-leaderboard-velocity { color: #a6a2aa; }
 .xee-leaderboard-row--trending .xee-leaderboard-velocity { color: #c66c37; }
 .xee-leaderboard-row--viral .xee-leaderboard-velocity { color: #bf4a46; }
+.xee-leaderboard-average.xee-badge--green { color: #0f6b32; }
+.xee-leaderboard-average.xee-badge--orange { color: #c2410c; }
+.xee-leaderboard-average.xee-badge--red { color: #b91c1c; }
+.xee-leaderboard-average.xee-badge--wilted { color: #806b74; }
 .xee-leaderboard-average,
 .xee-leaderboard-views { color: #aaa4ae; font-size: calc(var(--xee-font-size-9px, 10.8px) * 1.2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .xee-leaderboard-empty { padding: 22px 18px; color: #817b87; font-size: var(--xee-font-size-11px, 13.2px); line-height: 1.55; text-align: center; }
@@ -411,6 +416,10 @@ html[data-xee-theme="dark"] .xee-leaderboard-views,
 html[data-xee-theme="dark"] .xee-leaderboard-empty { color: #bdb5c8; }
 html[data-xee-theme="dark"] .xee-leaderboard-footer { border-top-color: #38313f; color: #a69eae; }
 html[data-xee-theme="dark"] .xee-leaderboard-velocity { color: #78c994; }
+html[data-xee-theme="dark"] .xee-leaderboard-average.xee-badge--green { color: #8ed4a4; }
+html[data-xee-theme="dark"] .xee-leaderboard-average.xee-badge--orange { color: #ffb17f; }
+html[data-xee-theme="dark"] .xee-leaderboard-average.xee-badge--red { color: #ff9691; }
+html[data-xee-theme="dark"] .xee-leaderboard-average.xee-badge--wilted { color: #c7b8c1; }
 html[data-xee-theme="dark"] .xee-leaderboard-row--wilted .xee-leaderboard-velocity { color: #aaa6af; }
 html[data-xee-theme="dark"] .xee-leaderboard-row--trending .xee-leaderboard-velocity { color: #efa66e; }
 html[data-xee-theme="dark"] .xee-leaderboard-row--viral .xee-leaderboard-velocity { color: #ed8580; }
