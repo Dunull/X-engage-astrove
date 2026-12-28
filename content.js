@@ -444,7 +444,7 @@
       return samples;
     }
     if (latest && now - latest.at < VIEW_SAMPLE_INTERVAL_MS) {
-      if (views !== latest.views) samples[samples.length - 1] = { at: latest.at, views };
+      if (samples.length > 1 && views !== latest.views) samples[samples.length - 1] = { at: latest.at, views };
     } else {
       samples.push({ at: now, views });
     }
@@ -992,7 +992,7 @@
   }
 
   // X 的累计浏览量没有公开的通用小时级历史曲线；扩展保存带时间戳的 X 浏览量快照，
-  // 满一小时后按小时窗口内的差值计算。窗口不足一小时的新帖用累计浏览量和存活时间外推。
+  // 至少采样一分钟后按观测区间的新增量外推；样本覆盖一小时后使用最近一小时的差值。
   function heatWindowLabel() {
     return '最近一小时';
   }
@@ -1002,12 +1002,7 @@
     const views = Number(data?.views);
     if (!id || !Number.isFinite(views) || views < 0) return null;
     const samples = recordTweetViewSample(data, now);
-    return window.__xeeHeatMath?.calculateHourlyViews({
-      views,
-      createdAt: data.createdAt,
-      samples,
-      now,
-    }) || null;
+    return window.__xeeHeatMath?.calculateHourlyViews({ views, samples, now }) || null;
   }
 
   function viewSamplingProgress(data) {
@@ -1016,12 +1011,21 @@
     return first ? Math.max(0, Math.min(60, Math.floor((Date.now() - first.at) / 60000))) : 0;
   }
 
+  function averageHourlyViews(data, now = Date.now()) {
+    return window.__xeeHeatMath?.calculateAverageHourlyViews({
+      views: data?.views,
+      createdAt: data?.createdAt,
+      now,
+    }) ?? null;
+  }
+
   function computeHeat(data) {
     if (!data || data.views === null || data.views === undefined || !data.createdAt) return null;
     const views = Number(data.views);
-    if (!Number.isFinite(views) || views < 0) return null;
+    const averageVelocity = averageHourlyViews(data);
+    if (!Number.isFinite(views) || views < 0 || averageVelocity === null) return null;
     const hourly = recentHourlyViews(data);
-    if (!hourly) return null;
+    if (!hourly) return { velocity: null, averageVelocity, views };
     const velocity = hourly.velocity;
     const engagementRate = views > 0
       ? (Number(data.likes || 0) + Number(data.retweets || 0) + Number(data.replies || 0)) / views
@@ -1037,7 +1041,7 @@
       + Math.min(rtRatio / 0.5, 1) * 20
       + Math.min(bmRatio / 0.3, 1) * 15,
     ));
-    return { velocity, estimated: hourly.estimated, score, views, replies: Number(data.replies || 0), retweets: Number(data.retweets || 0), likes: Number(data.likes || 0), replyRate, retweetRate, likeRate };
+    return { velocity, averageVelocity, estimated: hourly.estimated, sampledDuration: hourly.sampledDuration, score, views, replies: Number(data.replies || 0), retweets: Number(data.retweets || 0), likes: Number(data.likes || 0), replyRate, retweetRate, likeRate };
   }
 
   // 互动率标签：回复/转推/点赞分别除以浏览量，阈值以百分比在设置中配置。
@@ -1166,15 +1170,19 @@
     badge.dataset.style = settings.badgeStyle || 'pill-solid';
 
     const heat = computeHeat(data);
-    if (!heat) {
+    if (!heat || !Number.isFinite(heat.velocity)) {
       badge.classList.add('xee-no-data');
       delete badge.dataset.prefix;
       delete badge.dataset.velocity;
+      delete badge.dataset.average;
       const hasViews = data?.views !== null && data?.views !== undefined;
       const sampledMinutes = hasViews ? viewSamplingProgress(data) : 0;
-      badge.textContent = hasViews ? `采集中 ${sampledMinutes}/60m` : '热度待获取';
+      const averageVelocity = heat?.averageVelocity ?? averageHourlyViews(data);
+      badge.textContent = hasViews
+        ? `近1h采集中 ${sampledMinutes < 1 ? '<1' : sampledMinutes}m · 均 ${averageVelocity === null ? '—' : formatCount(averageVelocity)}/h`
+        : '热度待获取';
       badge.title = hasViews
-        ? `已获取 X 累计浏览量；当前小时历史样本已采集 ${sampledMinutes}/60 分钟。X 未提供可供扩展读取的通用小时级历史曲线，采满一小时后才显示实际增量。`
+        ? `最近一小时预估值需至少一分钟采样，目前已采集 ${sampledMinutes} 分钟；发布以来平均 ${averageVelocity === null ? '暂无' : formatCount(averageVelocity)} 次/小时。`
         : `X 尚未在此页面提供浏览量，获取到浏览量后会显示${heatWindowLabel()}新增浏览速度`;
     } else {
       const tier = tierFor(heat.velocity);
@@ -1184,6 +1192,7 @@
       badge.classList.add(`xee-tier-${tier.tier}`, `xee-badge--${color}`);
       badge.dataset.prefix = tier.icon;
       badge.dataset.velocity = formatCount(heat.velocity);
+      badge.dataset.average = formatCount(heat.averageVelocity);
       badge.textContent = '';
       const rateTags = engagementRateTags(heat);
       if (rateTags.length) {
@@ -1203,9 +1212,11 @@
       const rateNote = rateTags.length
         ? ` · ${rateTags.map((tag) => `${tag.label}（${tag.rate}%）`).join(' ')}`
         : '';
-      const velocitySource = heat.estimated ? '按发帖至今浏览量外推' : '最近一小时新增浏览';
+      const velocitySource = heat.estimated
+        ? `基于最近 ${Math.max(1, Math.round(heat.sampledDuration / 60000))} 分钟采样外推`
+        : '最近一小时实际新增';
       const viewsSource = data.viewsSource === 'official-analytics-metrics' ? 'X 官方分析指标' : 'X 时间线累计指标';
-      badge.title = `${tier.label} · ${formatCount(data.views)} 次累计浏览（${viewsSource}）· ${velocitySource}约 ${formatCount(heat.velocity)} 次/小时 · 热度指数 ${heat.score}/100 · ${formatCount(data.bookmarks || 0)} 书签${rateNote}`;
+      badge.title = `${tier.label} · 最近一小时预估浏览量 ${formatCount(heat.velocity)} 次（${velocitySource}）· 发布以来平均 ${formatCount(heat.averageVelocity)} 次/小时 · ${formatCount(data.views)} 次累计浏览（${viewsSource}）· 热度指数 ${heat.score}/100 · ${formatCount(data.bookmarks || 0)} 书签${rateNote}`;
     }
     return badge;
   }
@@ -2135,6 +2146,7 @@
         id,
         article,
         velocity: heat.velocity,
+        averageVelocity: heat.averageVelocity,
         views: Number(data.views),
         rateTags: engagementRateTags(heat),
         handle: String(data.screenName || authorHandle(article) || '').replace(/^@/, ''),
@@ -2182,7 +2194,7 @@
       row.className = `xee-leaderboard-row xee-leaderboard-row--${tier.tier}`;
       row.dataset.tweetId = entry.id;
       if (entry.id === leaderboardSelectedTweetId) row.classList.add('xee-leaderboard-row--selected');
-      row.setAttribute('aria-label', `${entry.handle ? `@${entry.handle}` : '未知作者'}，${tier.label}，${heatWindowLabel()}约 ${formatCount(entry.velocity)} 次浏览每小时，点击定位帖子`);
+      row.setAttribute('aria-label', `${entry.handle ? `@${entry.handle}` : '未知作者'}，${tier.label}，最近一小时预估浏览量 ${formatCount(entry.velocity)} 次，发布以来平均 ${formatCount(entry.averageVelocity)} 次/小时，点击定位帖子`);
 
       const tierIcon = document.createElement('span');
       tierIcon.className = 'xee-leaderboard-tier-icon';
@@ -2202,11 +2214,14 @@
       metrics.className = 'xee-leaderboard-metrics';
       const velocity = document.createElement('strong');
       velocity.className = 'xee-leaderboard-velocity';
-      velocity.textContent = `${formatCount(entry.velocity)}/h`;
+      velocity.textContent = `近1h≈${formatCount(entry.velocity)}`;
+      const average = document.createElement('span');
+      average.className = 'xee-leaderboard-average';
+      average.textContent = `均 ${formatCount(entry.averageVelocity)}/h`;
       const views = document.createElement('span');
       views.className = 'xee-leaderboard-views';
       views.textContent = `${formatCount(entry.views)} 浏览`;
-      metrics.append(velocity, views);
+      metrics.append(velocity, average, views);
       if (Array.isArray(entry.rateTags) && entry.rateTags.length) {
         const tagRow = document.createElement('span');
         tagRow.className = 'xee-leaderboard-tags';
