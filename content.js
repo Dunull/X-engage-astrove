@@ -77,7 +77,7 @@
   const VIEW_HISTORY_STORAGE_KEY = 'xee-view-history-v1';
   const VIEW_SAMPLE_INTERVAL_MS = 60 * 1000;
   const VIEW_HISTORY_WINDOW_MS = 2 * 60 * 60 * 1000;
-  const VIEW_HISTORY_MAX_TWEETS = 400;
+  const VIEW_HISTORY_MAX_TWEETS = 1000;
   const VIEW_HISTORY_MAX_SAMPLES = 130;
   const tweetViewHistory = new Map();
   let viewHistoryLoaded = false;
@@ -393,7 +393,8 @@
     if (viewHistoryLoaded) return;
     viewHistoryLoaded = true;
     try {
-      const saved = JSON.parse(sessionStorage.getItem(VIEW_HISTORY_STORAGE_KEY) || '{}');
+      const saved = JSON.parse(localStorage.getItem(VIEW_HISTORY_STORAGE_KEY)
+        || sessionStorage.getItem(VIEW_HISTORY_STORAGE_KEY) || '{}');
       const cutoff = Date.now() - VIEW_HISTORY_WINDOW_MS;
       for (const [storedKey, rawSamples] of Object.entries(saved || {})) {
         const [id, source = 'timeline'] = storedKey.split('|', 2);
@@ -412,19 +413,26 @@
     } catch (_) {}
   }
 
+  function flushTweetViewHistory() {
+    if (viewHistorySaveTimer) {
+      clearTimeout(viewHistorySaveTimer);
+      viewHistorySaveTimer = 0;
+    }
+    try {
+      const saved = {};
+      for (const [key, samples] of tweetViewHistory) {
+        saved[key] = samples.map((sample) => [sample.at, sample.views]);
+      }
+      localStorage.setItem(VIEW_HISTORY_STORAGE_KEY, JSON.stringify(saved));
+    } catch (_) {}
+  }
+
   function saveTweetViewHistorySoon() {
     if (viewHistorySaveTimer) return;
-    viewHistorySaveTimer = setTimeout(() => {
-      viewHistorySaveTimer = 0;
-      try {
-        const saved = {};
-        for (const [key, samples] of tweetViewHistory) {
-          saved[key] = samples.map((sample) => [sample.at, sample.views]);
-        }
-        sessionStorage.setItem(VIEW_HISTORY_STORAGE_KEY, JSON.stringify(saved));
-      } catch (_) {}
-    }, 1200);
+    viewHistorySaveTimer = setTimeout(flushTweetViewHistory, 250);
   }
+
+  window.addEventListener('pagehide', flushTweetViewHistory);
 
   function recordTweetViewSample(data, now = Date.now()) {
     const id = String(data?.id || '');
@@ -1165,59 +1173,68 @@
       badge.setAttribute('role', 'status');
     }
     badge.className = 'xee-heat-badge';
-    badge.classList.remove('xee-no-data', 'xee-tier-viral', 'xee-tier-trending', 'xee-tier-normal', 'xee-tier-wilted',
-      'xee-badge--red', 'xee-badge--orange', 'xee-badge--green', 'xee-badge--wilted');
     badge.dataset.style = settings.badgeStyle || 'pill-solid';
+    badge.replaceChildren();
+
+    const addMetric = (kind, text, tierClass = '') => {
+      const metric = document.createElement('span');
+      metric.className = `xee-heat-metric xee-heat-${kind}${tierClass ? ` ${tierClass}` : ''}`;
+      metric.dataset.style = badge.dataset.style;
+      metric.textContent = text;
+      badge.appendChild(metric);
+      return metric;
+    };
 
     const heat = computeHeat(data);
     if (!heat || !Number.isFinite(heat.velocity)) {
-      badge.classList.add('xee-no-data');
-      delete badge.dataset.prefix;
-      delete badge.dataset.velocity;
-      delete badge.dataset.average;
       const hasViews = data?.views !== null && data?.views !== undefined;
       const sampledMinutes = hasViews ? viewSamplingProgress(data) : 0;
       const averageVelocity = heat?.averageVelocity ?? averageHourlyViews(data);
-      badge.textContent = hasViews
-        ? `近1h采集中 ${sampledMinutes < 1 ? '<1' : sampledMinutes}m · 均 ${averageVelocity === null ? '—' : formatCount(averageVelocity)}/h`
-        : '热度待获取';
+      if (hasViews) {
+        addMetric('recent xee-heat-metric--pending', `近采集中 ${sampledMinutes < 1 ? '<1' : sampledMinutes}m`);
+        addMetric('average', `均 ${averageVelocity === null ? '—' : formatCount(averageVelocity)}/h`);
+      } else {
+        addMetric('recent xee-heat-metric--pending', '近—/h');
+        addMetric('average', '均—/h');
+      }
       badge.title = hasViews
         ? `最近一小时预估值需至少一分钟采样，目前已采集 ${sampledMinutes} 分钟；发布以来平均 ${averageVelocity === null ? '暂无' : formatCount(averageVelocity)} 次/小时。`
         : `X 尚未在此页面提供浏览量，获取到浏览量后会显示${heatWindowLabel()}新增浏览速度`;
-    } else {
-      const tier = tierFor(heat.velocity);
-      const color = tier.tier === 'viral' ? 'red'
-        : tier.tier === 'trending' ? 'orange'
-          : tier.tier === 'wilted' ? 'wilted' : 'green';
-      badge.classList.add(`xee-tier-${tier.tier}`, `xee-badge--${color}`);
-      badge.dataset.prefix = tier.icon;
-      badge.dataset.velocity = formatCount(heat.velocity);
-      badge.dataset.average = formatCount(heat.averageVelocity);
-      badge.textContent = '';
-      const rateTags = engagementRateTags(heat);
-      if (rateTags.length) {
-        // 互动率标签追加在浏览速度之后（flex order 放在伪元素之后）。
-        const tags = document.createElement('span');
-        tags.className = 'xee-rate-tags';
-        for (const tag of rateTags) {
-          const chip = document.createElement('span');
-          chip.className = 'xee-rate-tag';
-          chip.dataset.xeeRateTag = tag.key;
-          chip.textContent = tag.label;
-          chip.title = `${tag.label}：${tag.key === 'reply' ? '回复' : tag.key === 'retweet' ? '转推' : '点赞'}占浏览量 ${tag.rate}%`;
-          tags.appendChild(chip);
-        }
-        badge.appendChild(tags);
-      }
-      const rateNote = rateTags.length
-        ? ` · ${rateTags.map((tag) => `${tag.label}（${tag.rate}%）`).join(' ')}`
-        : '';
-      const velocitySource = heat.estimated
-        ? `基于最近 ${Math.max(1, Math.round(heat.sampledDuration / 60000))} 分钟采样外推`
-        : '最近一小时实际新增';
-      const viewsSource = data.viewsSource === 'official-analytics-metrics' ? 'X 官方分析指标' : 'X 时间线累计指标';
-      badge.title = `${tier.label} · 最近一小时预估浏览量 ${formatCount(heat.velocity)} 次（${velocitySource}）· 发布以来平均 ${formatCount(heat.averageVelocity)} 次/小时 · ${formatCount(data.views)} 次累计浏览（${viewsSource}）· 热度指数 ${heat.score}/100 · ${formatCount(data.bookmarks || 0)} 书签${rateNote}`;
+      return badge;
     }
+
+    const tier = tierFor(heat.velocity);
+    const color = tier.tier === 'viral' ? 'red'
+      : tier.tier === 'trending' ? 'orange'
+        : tier.tier === 'wilted' ? 'wilted' : 'green';
+    const recent = addMetric('recent', `近${formatCount(heat.velocity)}/h`, `xee-badge--${color}`);
+    recent.dataset.prefix = tier.icon;
+    recent.dataset.tier = tier.tier;
+    addMetric('average', `均${formatCount(heat.averageVelocity)}/h`);
+
+    const rateTags = engagementRateTags(heat);
+    if (rateTags.length) {
+      // 互动率标签追加在浏览速度之后（flex order 放在伪元素之后）。
+      const tags = document.createElement('span');
+      tags.className = 'xee-rate-tags';
+      for (const tag of rateTags) {
+        const chip = document.createElement('span');
+        chip.className = 'xee-rate-tag';
+        chip.dataset.xeeRateTag = tag.key;
+        chip.textContent = tag.label;
+        chip.title = `${tag.label}：${tag.key === 'reply' ? '回复' : tag.key === 'retweet' ? '转推' : '点赞'}占浏览量 ${tag.rate}%`;
+        tags.appendChild(chip);
+      }
+      badge.appendChild(tags);
+    }
+    const rateNote = rateTags.length
+      ? ` · ${rateTags.map((tag) => `${tag.label}（${tag.rate}%）`).join(' ')}`
+      : '';
+    const velocitySource = heat.estimated
+      ? `基于最近 ${Math.max(1, Math.round(heat.sampledDuration / 60000))} 分钟采样外推`
+      : '最近一小时实际新增';
+    const viewsSource = data.viewsSource === 'official-analytics-metrics' ? 'X 官方分析指标' : 'X 时间线累计指标';
+    badge.title = `${tier.label} · 最近一小时预估浏览量 ${formatCount(heat.velocity)} 次（${velocitySource}）· 发布以来平均 ${formatCount(heat.averageVelocity)} 次/小时 · ${formatCount(data.views)} 次累计浏览（${viewsSource}）· 热度指数 ${heat.score}/100 · ${formatCount(data.bookmarks || 0)} 书签${rateNote}`;
     return badge;
   }
 
@@ -2214,7 +2231,7 @@
       metrics.className = 'xee-leaderboard-metrics';
       const velocity = document.createElement('strong');
       velocity.className = 'xee-leaderboard-velocity';
-      velocity.textContent = `近1h≈${formatCount(entry.velocity)}`;
+      velocity.textContent = `近${formatCount(entry.velocity)}/h`;
       const average = document.createElement('span');
       average.className = 'xee-leaderboard-average';
       average.textContent = `均 ${formatCount(entry.averageVelocity)}/h`;
