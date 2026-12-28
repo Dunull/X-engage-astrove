@@ -395,14 +395,16 @@
     try {
       const saved = JSON.parse(sessionStorage.getItem(VIEW_HISTORY_STORAGE_KEY) || '{}');
       const cutoff = Date.now() - VIEW_HISTORY_WINDOW_MS;
-      for (const [id, rawSamples] of Object.entries(saved || {})) {
+      for (const [storedKey, rawSamples] of Object.entries(saved || {})) {
+        const [id, source = 'timeline'] = storedKey.split('|', 2);
+        const key = `${id}|${source}`;
         if (!/^\d{1,30}$/.test(id) || !Array.isArray(rawSamples)) continue;
         const samples = rawSamples
           .map((sample) => ({ at: Number(sample?.[0]), views: Number(sample?.[1]) }))
           .filter((sample) => Number.isFinite(sample.at) && sample.at >= cutoff
             && Number.isFinite(sample.views) && sample.views >= 0)
           .slice(-VIEW_HISTORY_MAX_SAMPLES);
-        if (samples.length) tweetViewHistory.set(id, samples);
+        if (samples.length) tweetViewHistory.set(key, samples);
       }
       while (tweetViewHistory.size > VIEW_HISTORY_MAX_TWEETS) {
         tweetViewHistory.delete(tweetViewHistory.keys().next().value);
@@ -416,8 +418,8 @@
       viewHistorySaveTimer = 0;
       try {
         const saved = {};
-        for (const [id, samples] of tweetViewHistory) {
-          saved[id] = samples.map((sample) => [sample.at, sample.views]);
+        for (const [key, samples] of tweetViewHistory) {
+          saved[key] = samples.map((sample) => [sample.at, sample.views]);
         }
         sessionStorage.setItem(VIEW_HISTORY_STORAGE_KEY, JSON.stringify(saved));
       } catch (_) {}
@@ -429,9 +431,18 @@
     const views = Number(data?.views);
     if (!/^\d{1,30}$/.test(id) || !Number.isFinite(views) || views < 0) return [];
     loadTweetViewHistory();
-    let samples = tweetViewHistory.get(id) || [];
+    const source = String(data?.viewsSource || 'timeline');
+    const key = `${id}|${source}`;
+    let samples = tweetViewHistory.get(key) || [];
     const latest = samples[samples.length - 1];
-    if (latest && views < latest.views) return samples;
+    if (latest && views < latest.views) {
+      // X sometimes switches between public timeline counts and owner-only
+      // impression metrics; a lower/reset counter starts a fresh baseline.
+      samples = [{ at: now, views }];
+      tweetViewHistory.set(key, samples);
+      saveTweetViewHistorySoon();
+      return samples;
+    }
     if (latest && now - latest.at < VIEW_SAMPLE_INTERVAL_MS) {
       if (views !== latest.views) samples[samples.length - 1] = { at: latest.at, views };
     } else {
@@ -439,8 +450,8 @@
     }
     const cutoff = now - VIEW_HISTORY_WINDOW_MS;
     samples = samples.filter((sample) => sample.at >= cutoff).slice(-VIEW_HISTORY_MAX_SAMPLES);
-    tweetViewHistory.delete(id);
-    tweetViewHistory.set(id, samples);
+    tweetViewHistory.delete(key);
+    tweetViewHistory.set(key, samples);
     while (tweetViewHistory.size > VIEW_HISTORY_MAX_TWEETS) {
       tweetViewHistory.delete(tweetViewHistory.keys().next().value);
     }
@@ -999,6 +1010,12 @@
     }) || null;
   }
 
+  function viewSamplingProgress(data) {
+    const samples = recordTweetViewSample(data);
+    const first = samples[0];
+    return first ? Math.max(0, Math.min(60, Math.floor((Date.now() - first.at) / 60000))) : 0;
+  }
+
   function computeHeat(data) {
     if (!data || data.views === null || data.views === undefined || !data.createdAt) return null;
     const views = Number(data.views);
@@ -1153,9 +1170,11 @@
       badge.classList.add('xee-no-data');
       delete badge.dataset.prefix;
       delete badge.dataset.velocity;
-      badge.textContent = data?.views !== null && data?.views !== undefined ? '热度采集中' : '热度待获取';
-      badge.title = data?.views !== null && data?.views !== undefined
-        ? '已获取 X 累计浏览量；较旧帖子需要采集满一小时浏览量快照后才能计算真实小时增量。'
+      const hasViews = data?.views !== null && data?.views !== undefined;
+      const sampledMinutes = hasViews ? viewSamplingProgress(data) : 0;
+      badge.textContent = hasViews ? `采集中 ${sampledMinutes}/60m` : '热度待获取';
+      badge.title = hasViews
+        ? `已获取 X 累计浏览量；当前小时历史样本已采集 ${sampledMinutes}/60 分钟。X 未提供可供扩展读取的通用小时级历史曲线，采满一小时后才显示实际增量。`
         : `X 尚未在此页面提供浏览量，获取到浏览量后会显示${heatWindowLabel()}新增浏览速度`;
     } else {
       const tier = tierFor(heat.velocity);
