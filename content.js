@@ -8,17 +8,17 @@
   const SETTINGS_DEFAULTS = {
     trendingThreshold: 1000,
     viralThreshold: 10000,
-    stalledThreshold: 50,
+    stalledThreshold: 100,
     highReplyRate: 1,
     highRetweetRate: 0.5,
     highLikeRate: 3,
     badgeStyle: 'pill-solid',
-    aiProvider: 'x-grok',
-    aiModel: 'grok-3-latest',
+    aiProvider: 'gemini',
+    aiModel: 'gemini-3.5-flash-lite',
     aiBaseUrl: 'https://api.openai.com/v1',
     aiOllamaUrl: 'http://127.0.0.1:11434/api/generate',
     aiOllamaModel: 'qwen2.5:3b',
-    aiSysPrompt: '你是社交平台上的普通网友，用简体中文随口回一句评论。只输出这一句评论本身，最多{max}个字，口语化、像跟朋友聊天，不要引号、不要表情、不要话题标签、不要句末句号。',
+    aiSysPrompt: 'あなたはSNSを利用する普通のユーザーです。自然で親しみやすい日本語の返信を一文だけ作成してください。返信本文のみを出力し、最大{max}文字、引用符・絵文字・ハッシュタグ・文末の句点は使わないでください。',
     aiPromptTemplates: [
       { id: 'default', name: '默认评论', prompt: '[推文内容]\n\n为我生成针对该推文的{count}条评论，每条评论用代码块包裹' },
       { id: 'short', name: '短评（15字内）', prompt: '[推文内容]\n\n生成{count}条15字以内的口语短评，每条用代码块包裹' },
@@ -27,8 +27,8 @@
     ],
     aiSelectedPromptId: 'default',
     aiTemporaryChat: true,
-    replyLanguageMode: 'auto',
-    replyPostLanguage: ['auto'],
+    replyLanguageMode: 'ja',
+    replyPostLanguage: ['ja'],
     aiReplyCount: 5,
     maxChars: 15,
     uiFontScale: 1.2,
@@ -51,7 +51,7 @@
     followIntervalMs: 250,
     followCooldownMinMs: 120000,
     followCooldownMaxMs: 120000,
-    followRegion: ['zh', 'ja', 'en'],
+    followRegion: ['ja'],
   followMaxFollowers: 2000,
     followMaxFollowing: 2000,
     followMinRatioPercent: 85,
@@ -451,9 +451,10 @@
       saveTweetViewHistorySoon();
       return samples;
     }
-    if (latest && now - latest.at < VIEW_SAMPLE_INTERVAL_MS) {
-      if (samples.length > 1 && views !== latest.views) samples[samples.length - 1] = { at: latest.at, views };
-    } else {
+    if (latest && views !== latest.views) {
+      if (now > latest.at) samples.push({ at: now, views });
+      else samples[samples.length - 1] = { at: latest.at, views };
+    } else if (!latest || now - latest.at >= VIEW_SAMPLE_INTERVAL_MS) {
       samples.push({ at: now, views });
     }
     const cutoff = now - VIEW_HISTORY_WINDOW_MS;
@@ -1092,6 +1093,11 @@
     };
   }
 
+  function tierColorFor(velocity) {
+    const tier = tierFor(velocity).tier;
+    return tier === 'viral' ? 'red' : tier === 'trending' ? 'orange' : tier === 'wilted' ? 'wilted' : 'green';
+  }
+
   function tierFor(velocity) {
     const thresholds = tierThresholds();
     const parsedVelocity = Number(velocity);
@@ -1192,13 +1198,13 @@
       const averageVelocity = heat?.averageVelocity ?? averageHourlyViews(data);
       if (hasViews) {
         addMetric('recent xee-heat-metric--pending', `近采集中 ${sampledMinutes < 1 ? '<1' : sampledMinutes}m`);
-        addMetric('average', `均 ${averageVelocity === null ? '—' : formatCount(averageVelocity)}/h`);
+        addMetric('average', `均 ${averageVelocity === null ? '—' : formatCount(averageVelocity)}/h`, averageVelocity === null ? '' : `xee-badge--${tierColorFor(averageVelocity)}`);
       } else {
         addMetric('recent xee-heat-metric--pending', '近—/h');
         addMetric('average', '均—/h');
       }
       badge.title = hasViews
-        ? `最近一小时预估值需至少一分钟采样，目前已采集 ${sampledMinutes} 分钟；发布以来平均 ${averageVelocity === null ? '暂无' : formatCount(averageVelocity)} 次/小时。`
+        ? `最近一小时预估值会随浏览量变化即时更新，采样时间越长估算越稳定；目前已采集 ${sampledMinutes} 分钟。发布以来平均 ${averageVelocity === null ? '暂无' : formatCount(averageVelocity)} 次/小时。`
         : `X 尚未在此页面提供浏览量，获取到浏览量后会显示${heatWindowLabel()}新增浏览速度`;
       return badge;
     }
@@ -1210,7 +1216,7 @@
     const recent = addMetric('recent', `近${formatCount(heat.velocity)}/h`, `xee-badge--${color}`);
     recent.dataset.prefix = tier.icon;
     recent.dataset.tier = tier.tier;
-    addMetric('average', `均${formatCount(heat.averageVelocity)}/h`);
+    addMetric('average', `均${formatCount(heat.averageVelocity)}/h`, `xee-badge--${tierColorFor(heat.averageVelocity)}`);
 
     const rateTags = engagementRateTags(heat);
     if (rateTags.length) {
