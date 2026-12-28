@@ -707,7 +707,8 @@ for (const [group, ids] of Object.entries(AUTO_SAVE_GROUPS)) {
     const element = $(id);
     if (!element) continue;
     const immediateOnChange = ['checkbox', 'select-one'].includes(element.type);
-    if (!immediateOnChange) element.addEventListener('input', () => onSettingChanged(id, group, false));
+    const saveImmediatelyOnInput = ['follow-max-followers', 'follow-max-following'].includes(id);
+    if (!immediateOnChange) element.addEventListener('input', () => onSettingChanged(id, group, saveImmediatelyOnInput));
     element.addEventListener('change', () => onSettingChanged(id, group, true));
   }
 }
