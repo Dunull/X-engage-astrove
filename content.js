@@ -4265,9 +4265,12 @@
   }
 
   async function waitFullAutoStep(stepLabel = '操作') {
-    const isLongPause = Math.random() < 0.025;
-    const delay = isLongPause ? randomBetween(1200, 2400) : randomBetween(180, 650);
-    if (isLongPause) bridgeSend('XEE_LOG', { line: `全自动回复在「${stepLabel}」前短暂停顿 ${Math.round(delay / 1000)} 秒` });
+    const humanize = settings.humanizeAutomation !== false;
+    const isLongPause = humanize && Math.random() < 0.035;
+    const delay = isLongPause
+      ? randomBetween(1200, 2400)
+      : humanize ? randomBetween(450, 1100) : randomBetween(150, 300);
+    if (isLongPause) bridgeSend('XEE_LOG', { line: `随机真人节奏：全自动回复在「${stepLabel}」前暂停 ${Math.round(delay / 1000)} 秒` });
     await new Promise((resolve) => setTimeout(resolve, delay));
   }
 
@@ -5364,7 +5367,9 @@
     const cards = new Map();
     const addCard = (handle, link, container) => {
       if (!handle || !link || !container || !userHandlesIn(container).includes(handle)) return;
-      const candidate = { handle, link, container };
+      const nameText = userNameRegions(container).map((node) => node.innerText || node.textContent || '').join(' ');
+      const quickRegion = /[\u3040-\u30ff\u31f0-\u31ff]/u.test(nameText) ? 'ja' : '';
+      const candidate = { handle, link, container, nameText, quickRegion };
       const score = (item) => {
         const button = followButtonForUserCard(item.container);
         return (isVisible(item.container) ? 8 : 0)
@@ -5634,6 +5639,8 @@
       flow.phaseHandle = seed;
       flow.phaseStartedAt = Date.now();
       flow.seedEnteredAt = Date.now();
+      flow.seedScrollHeight = 0;
+      flow.seedScrollStableAt = 0;
       saveFollowFlow(flow);
     } else if (!flow.seedEnteredAt) {
       flow.seedEnteredAt = Date.now();
@@ -5668,7 +5675,34 @@
       return;
     }
 
-    // 当前种子页的可见卡片已处理完：把它记入已轮询种子，换下一个蓝 V 种子继续裂变。
+    // Exhaust the current follower list before switching seeds. X lazy-loads rows
+    // only as the list is scrolled; without this probe we abandoned each seed after
+    // its initially rendered cards and never discovered the rest of the list.
+    const now = Date.now();
+    const root = document.scrollingElement;
+    const pageHeight = Math.max(Number(root?.scrollHeight) || 0, Number(document.body?.scrollHeight) || 0);
+    const scrollY = Number(window.scrollY) || 0;
+    const viewportHeight = Number(window.innerHeight) || 0;
+    if (Number(flow.seedScrollHeight || 0) !== pageHeight) {
+      flow.seedScrollHeight = pageHeight;
+      flow.seedScrollStableAt = now;
+    }
+    const atBottom = scrollY + viewportHeight >= pageHeight - 8;
+    if (!atBottom) {
+      scrollTimelineBy(Math.max(550, Math.round(viewportHeight * 0.8)), 'auto');
+      flow.seedScrollStableAt = now;
+      flow.nextAllowedAt = now + jitterDelay(900);
+      saveFollowFlow(flow);
+      return;
+    }
+    if (!Number(flow.seedScrollStableAt)) flow.seedScrollStableAt = now;
+    if (now - Number(flow.seedScrollStableAt) < 3500) {
+      flow.nextAllowedAt = now + jitterDelay(700);
+      saveFollowFlow(flow);
+      return;
+    }
+
+    // The bottom remained stable after lazy-load checks: switch to the next seed.
     if (!flow.failedSeeds.includes(seed)) flow.failedSeeds.push(seed);
     flow.failedSeeds = flow.failedSeeds.slice(-80);
     flow.phase = 'idle';
@@ -5692,6 +5726,15 @@
     if (!handle) return false;
     if (ownHandleSet().has(handle) || followWasProcessed(flow, handle)) return false;
 
+    // Japanese kana in the displayed name is a high-confidence, zero-network
+    // region hint. Skip obvious mismatches locally; ambiguous names still go
+    // through the full profile checks and configured follower/following limits.
+    if (candidate.quickRegion && !followFilters().region.includes(candidate.quickRegion)) {
+      markFollowProcessed(flow, handle, 'region-mismatch');
+      logFollowSkip(handle, `名称特征为日文，不符合已选地区筛选`);
+      saveFollowFlow(flow);
+      return false;
+    }
     let profile = candidate.profile;
     if (!profile) profile = await fetchFollowProfile(handle).catch(() => null);
     if (!profile) {
