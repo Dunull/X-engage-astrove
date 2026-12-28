@@ -80,6 +80,11 @@
   const pendingTweetIds = new Set();
   const pendingRequests = new Map();
   const doneCache = new Map();
+  function cacheDone(key, value) {
+    doneCache.delete(key);
+    doneCache.set(key, value);
+    while (doneCache.size > 1500) doneCache.delete(doneCache.keys().next().value);
+  }
   let requestSeq = 0;
   let dailyStatus = { replyCount: 0, draftCount: 0, likeCount: 0, followCount: 0, unfollowCount: 0, followCooldownUntil: 0 };
   let followCooldownUntil = 0;
@@ -117,7 +122,7 @@
   const recentCreatedTweetIds = new Map();
 
   function bridgeSend(type, payload = {}) {
-    try { window.postMessage({ __xee: true, type, ...payload }, '*'); } catch (_) {}
+    try { window.postMessage({ ...payload, __xee: true, type }, window.location.origin); } catch (_) {}
   }
 
   function normalizedFontScale(value = settings.uiFontScale) {
@@ -188,9 +193,11 @@
   }
 
   window.addEventListener('message', (event) => {
-    if (event.source !== window) return;
+    if (event.source !== window || event.origin !== window.location.origin
+      || window.location.protocol !== 'https:'
+      || !['x.com', 'pro.x.com'].includes(window.location.hostname)) return;
     const message = event.data;
-    if (!message || typeof message.type !== 'string') return;
+    if (!message || message.__xee !== true || typeof message.type !== 'string') return;
     if (message.type === 'XEE_SETTINGS') {
       const previousBlockedUserIds = String(settings.blockedUserIds || '');
       // 旧版本用 trending / viral / lowVelocityThreshold / wiltedThreshold 保存阈值，
@@ -3427,7 +3434,7 @@
       }
       for (const [target, previous] of loadingLabels) restoreDraftLoadingLabel(target, previous);
       state.status = 'done';
-      if (automatic || countForAutomation) doneCache.set(`${tweetId}:draft`, true);
+      if (automatic || countForAutomation) cacheDone(`${tweetId}:draft`, true);
       if (automatic || countForAutomation) {
         await bumpDaily('draft', tweetId).catch((error) => {
           bridgeSend('XEE_LOG', { line: `回复草稿已填入，但每日统计更新失败：${error.message || String(error)}` });
@@ -3877,7 +3884,7 @@
     if (doneCache.has(key)) return doneCache.get(key);
     const result = await requestBridge('XEE_IS_DONE', { tweetId, kind }, 7000);
     const done = Boolean(result?.done);
-    doneCache.set(key, done);
+    cacheDone(key, done);
     return done;
   }
 
@@ -3886,7 +3893,7 @@
     const payload = kind === 'follow' ? { kind, targetId: itemId } : { kind, tweetId: itemId };
     const result = await requestBridge('XEE_BUMP_DAILY', payload, 10000);
     if (result?.daily) dailyStatus = result.daily;
-    if (kind !== 'follow') doneCache.set(`${itemId}:${kind}`, true);
+    if (kind !== 'follow') cacheDone(`${itemId}:${kind}`, true);
     return result;
   }
 
@@ -4530,7 +4537,7 @@
     }
     if (flow.phase === 'submitting') {
       await requestBridge('XEE_MARK_DONE', { tweetId, kind: 'reply' }, 8000);
-      doneCache.set(`${tweetId}:reply`, true);
+      cacheDone(`${tweetId}:reply`, true);
       beginFullReplyReturn(flow, { manualReview: true, message: '页面在发送回复时重新加载，发送状态不确定；为避免重复，已暂停自动化，请手动检查当前帖子' });
       return false;
     }
@@ -4748,7 +4755,7 @@
         // mark the post complete to avoid duplicates, log the uncertainty, and
         // continue the full-auto loop from the home timeline instead of pausing.
         await requestBridge('XEE_MARK_DONE', { tweetId, kind: 'reply' }, 8000);
-        doneCache.set(`${tweetId}:reply`, true);
+        cacheDone(`${tweetId}:reply`, true);
         noteFullReplyRunSent();
         const notice = `帖子 ${tweetId} 的发送状态未能确认；已跳过本帖并返回主页，不会重复发送`;
         bridgeSend('XEE_LOG', { line: notice });
@@ -4759,7 +4766,7 @@
 
       try { await bumpDaily('reply', tweetId); }
       catch (_) {
-        doneCache.set(`${tweetId}:reply`, true);
+        cacheDone(`${tweetId}:reply`, true);
         await requestBridge('XEE_MARK_DONE', { tweetId, kind: 'reply' }, 8000);
       }
       const runSentCount = noteFullReplyRunSent();
@@ -4843,7 +4850,7 @@
       if (isHomeTimelineRoute()) {
         if (flow.phase === 'submitting') {
           await requestBridge('XEE_MARK_DONE', { tweetId: String(flow.tweetId), kind: 'reply' }, 8000);
-          doneCache.set(`${flow.tweetId}:reply`, true);
+          cacheDone(`${flow.tweetId}:reply`, true);
           flow.phase = 'manual-review';
           saveFullReplyFlow(flow);
           return true;
