@@ -35,6 +35,26 @@
 .xee-heat-badge.xee-badge--wilted { color: #66525c; background: rgba(129, 104, 116, .22); }
 .xee-heat-badge.xee-no-data { color: var(--xee-heat-fg, #777b80); border: 1px solid var(--xee-heat-border, transparent); background: var(--xee-heat-bg, #f1f2f3); font-weight: 500; }
 
+/* Recent and lifetime rates are separate chips so their values and visual emphasis stay distinct. */
+.xee-heat-badge { gap: 4px; padding: 0; border: 0; color: inherit; background: transparent !important; }
+.xee-heat-badge::before,
+.xee-heat-badge::after { content: none !important; }
+.xee-heat-metric { display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px; border: 1px solid transparent; border-radius: 999px; font-size: var(--xee-font-size-10px, 12px); font-weight: 700; line-height: 16px; white-space: nowrap; }
+.xee-heat-recent::before { content: attr(data-prefix); }
+.xee-heat-recent.xee-badge--green { color: #0f6b32; background: rgba(22, 163, 74, .2); }
+.xee-heat-recent.xee-badge--orange { color: #c2410c; background: rgba(234, 88, 12, .2); }
+.xee-heat-recent.xee-badge--red { color: #b91c1c; background: rgba(220, 38, 38, .2); }
+.xee-heat-recent.xee-badge--wilted { color: #66525c; background: rgba(129, 104, 116, .18); }
+.xee-heat-average { color: #605b66; background: rgba(123, 116, 133, .12); border-color: rgba(123, 116, 133, .12); }
+.xee-heat-metric--pending { color: #777b80; background: #f1f2f3; font-weight: 500; }
+.xee-heat-badge[data-style="inline-classic"] .xee-heat-metric { padding: 0; border-color: transparent; border-radius: 0; background: transparent; font-size: var(--xee-font-size-11px, 13.2px); font-weight: 600; line-height: 20px; }
+.xee-heat-badge[data-style="inline-classic"] .xee-heat-recent.xee-badge--green { color: #0f6b32; }
+.xee-heat-badge[data-style="inline-classic"] .xee-heat-recent.xee-badge--orange { color: #ff9800; }
+.xee-heat-badge[data-style="inline-classic"] .xee-heat-recent.xee-badge--red { color: #f44336; }
+.xee-heat-badge[data-style="inline-classic"] .xee-heat-recent.xee-badge--wilted { color: #806b74; }
+.xee-heat-badge[data-style="inline-classic"] .xee-heat-average { color: #777b80; }
+.xee-heat-badge[data-style="pill-icon"] .xee-heat-metric { padding: 1px 5px; font-size: var(--xee-font-size-9px, 10.8px); }
+
 .xee-heat-badge[data-style="inline-classic"] {
   gap: 0;
   margin-left: auto;
@@ -647,6 +667,13 @@ html[data-xee-theme="dark"] .xee-leaderboard-tags .xee-rate-tag[data-xee-rate-ta
 html[data-xee-theme="dark"] .xee-heat-badge.xee-no-data { --xee-heat-fg: #b0b4b8; --xee-heat-bg: #272a2d; --xee-heat-border: #3c4044; }
 html[data-xee-theme="dark"] .xee-heat-badge.xee-badge--wilted { color: #e4cbd4; background: rgba(129, 104, 116, .34); }
 html[data-xee-theme="dark"] .xee-heat-badge[data-style="inline-classic"].xee-badge--wilted { color: #e4cbd4; }
+html[data-xee-theme="dark"] .xee-heat-recent.xee-badge--green { color: #8ed4a4; background: rgba(22, 163, 74, .28); }
+html[data-xee-theme="dark"] .xee-heat-recent.xee-badge--orange { color: #ffb17f; background: rgba(234, 88, 12, .28); }
+html[data-xee-theme="dark"] .xee-heat-recent.xee-badge--red { color: #ff9691; background: rgba(220, 38, 38, .28); }
+html[data-xee-theme="dark"] .xee-heat-average { color: #d0c9d7; background: rgba(187, 178, 201, .14); border-color: rgba(187, 178, 201, .14); }
+html[data-xee-theme="dark"] .xee-heat-metric--pending { color: #b0b4b8; background: #272a2d; border-color: #3c4044; }
+html[data-xee-theme="dark"] .xee-heat-recent.xee-badge--wilted { color: #e4cbd4; background: rgba(129, 104, 116, .34); }
+html[data-xee-theme="dark"] .xee-heat-badge[data-style="inline-classic"] .xee-heat-average { color: #bdb5c8; }
 html[data-xee-theme="dark"] button.xee-ai-composer-button {
   color: #fff !important;
   border-color: #a78bff;
