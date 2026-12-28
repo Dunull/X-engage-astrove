@@ -1197,7 +1197,7 @@
       const sampledMinutes = hasViews ? viewSamplingProgress(data) : 0;
       const averageVelocity = heat?.averageVelocity ?? averageHourlyViews(data);
       if (hasViews) {
-        addMetric('recent xee-heat-metric--pending', `近采集中 ${sampledMinutes < 1 ? '<1' : sampledMinutes}m`);
+        addMetric('recent xee-heat-metric--pending', '近-/h');
         addMetric('average', `均 ${averageVelocity === null ? '—' : formatCount(averageVelocity)}/h`, averageVelocity === null ? '' : `xee-badge--${tierColorFor(averageVelocity)}`);
       } else {
         addMetric('recent xee-heat-metric--pending', '近—/h');
@@ -2239,12 +2239,15 @@
       velocity.className = 'xee-leaderboard-velocity';
       velocity.textContent = `近${formatCount(entry.velocity)}/h`;
       const average = document.createElement('span');
-      average.className = 'xee-leaderboard-average';
-      average.textContent = `均 ${formatCount(entry.averageVelocity)}/h`;
+      average.className = `xee-leaderboard-average xee-badge--${tierColorFor(entry.averageVelocity)}`;
+      average.textContent = `均${formatCount(entry.averageVelocity)}/h`;
+      const rates = document.createElement('span');
+      rates.className = 'xee-leaderboard-rates';
+      rates.append(velocity, average);
       const views = document.createElement('span');
       views.className = 'xee-leaderboard-views';
       views.textContent = `${formatCount(entry.views)} 浏览`;
-      metrics.append(velocity, average, views);
+      metrics.append(rates, views);
       if (Array.isArray(entry.rateTags) && entry.rateTags.length) {
         const tagRow = document.createElement('span');
         tagRow.className = 'xee-leaderboard-tags';
