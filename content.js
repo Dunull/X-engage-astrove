@@ -2724,12 +2724,17 @@
     const heading = document.createElement('strong');
     heading.className = 'xee-automation-status__heading';
     heading.textContent = '自动化状态';
-    automationStatusEl.append(
-      heading,
+    const counts = document.createElement('div');
+    counts.className = 'xee-automation-status__counts';
+    counts.setAttribute('aria-label', '本次关注和回复数量');
+    const rows = document.createElement('div');
+    rows.className = 'xee-automation-status__scroll';
+    rows.append(
       createAutomationStatusRow('follow', '全自动关注'),
       createAutomationStatusRow('reply', '全自动回复'),
       createAutomationStatusRow('relation', '一键取关'),
     );
+    automationStatusEl.append(heading, counts, rows);
     document.body.appendChild(automationStatusEl);
     return automationStatusEl;
   }
@@ -2853,6 +2858,10 @@
     if (!panel) return;
     const followRow = panel.querySelector('[data-xee-feature="follow"]');
     const replyRow = panel.querySelector('[data-xee-feature="reply"]');
+    const followFlow = readFollowFlow();
+    const followedCount = Array.isArray(followFlow?.followed) ? followFlow.followed.length : 0;
+    const repliedCount = fullReplyRunCount();
+    panel.querySelector('.xee-automation-status__counts').textContent = `已关注 ${followedCount} 人 · 已回复 ${repliedCount} 条`;
     const relationRow = panel.querySelector('[data-xee-feature="relation"]');
     followRow.hidden = !showFollow;
     replyRow.hidden = !showReply;
