@@ -2,8 +2,14 @@
 // 扩展 API/密钥保留在扩展隔离世界；页面侧 MAIN world 只拿到不含密钥的配置。
 (() => {
   const ext = typeof browser !== 'undefined' ? browser : chrome;
+  function isSupportedPageMessage(event) {
+    if (event.source !== window || event.origin !== window.location.origin) return false;
+    return window.location.protocol === 'https:'
+      && ['x.com', 'pro.x.com'].includes(window.location.hostname);
+  }
+
   function postToMain(data) {
-    try { window.postMessage({ ...data, __xee: true }, '*'); } catch (_) {}
+    try { window.postMessage({ ...data, __xee: true }, window.location.origin); } catch (_) {}
   }
 
   function safeSettings(settings) {
@@ -21,9 +27,9 @@
   }
 
   window.addEventListener('message', (event) => {
-    if (event.source !== window) return;
+    if (!isSupportedPageMessage(event)) return;
     const d = event.data;
-    if (!d || !String(d.type || '').startsWith('XEE_')) return;
+    if (!d || d.__xee !== true || !String(d.type || '').startsWith('XEE_')) return;
 
     if (d.type === 'XEE_REQUEST_SETTINGS') {
       loadSettings();
