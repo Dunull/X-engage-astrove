@@ -37,6 +37,7 @@
     dailyLikeLimit: 100,
     dailyReplyLimit: 50,
     fullReplyPerRunLimit: 10,
+    fullReplyExclude: [],
     afterReplyLikeWaitMinMs: 2000,
     afterReplyLikeWaitMaxMs: 5000,
     enterPostWaitMinMs: 8000,
@@ -56,7 +57,7 @@
     followMaxFollowing: 2000,
     followMinRatioPercent: 85,
     unfollowMaxPerRun: 50,
-    ownHandles: '',
+    ownHandles: 'astrovelab',
     blockedUserIds: 'whyyoutouzhele, SydneyDad1, wangzhian8848, fangshimin, HuXijin_GT, chenping_2018, YMN2018, shenyi_2018, ma_dugong, wangdan1989, wuerkaixi, tengbiao, realcaixia, iguangcheng, shenmacro, zhangjie_2020',
     autoFollow: false,
     leaderboardEnabled: true,
@@ -423,7 +424,16 @@
       for (const [key, samples] of tweetViewHistory) {
         saved[key] = samples.map((sample) => [sample.at, sample.views]);
       }
-      localStorage.setItem(VIEW_HISTORY_STORAGE_KEY, JSON.stringify(saved));
+      const serialized = JSON.stringify(saved);
+      try {
+        localStorage.setItem(VIEW_HISTORY_STORAGE_KEY, serialized);
+      } catch (_) {
+        // Keep the full 1,000-tweet rolling index even when browser storage is
+        // nearly full; retain the newest 61 minute-spaced points per tweet so
+        // the recent-hour estimate survives reloads instead of dropping all data.
+        for (const [key, samples] of Object.entries(saved)) saved[key] = samples.slice(-61);
+        localStorage.setItem(VIEW_HISTORY_STORAGE_KEY, JSON.stringify(saved));
+      }
     } catch (_) {}
   }
 
@@ -2493,6 +2503,27 @@
     return selectedReplyLanguages().includes(category);
   }
 
+  const MUTUAL_FOLLOW_HASHTAG_RE = /#(?:互关|互粉|互fo|互follow|フォロバ|相互フォロー|相互|フォロー返し|맞팔|맞팔로우|선팔|팔로우반사|followback|follow4follow|f4f|followforfollow)(?![\\p{L}\\p{N}_])/giu;
+
+  function fullReplyExclusionReason(article) {
+    const exclusions = new Set(Array.isArray(settings.fullReplyExclude) ? settings.fullReplyExclude : []);
+    if (!exclusions.size) return '';
+    const data = tweetDataStore.get(String(getTweetId(article) || '')) || getTweetDataForArticle(article, getTweetId(article));
+    if (exclusions.has('blue') && article.querySelector('[data-testid="verified-badge"], [data-testid*="icon-verified"], svg[aria-label*="Verified" i], [aria-label*="Verified account" i]')) {
+      return '作者为蓝 V';
+    }
+    const text = String(data?.text || getPostText(article) || '');
+    if (exclusions.has('mutual') && MUTUAL_FOLLOW_HASHTAG_RE.test(text)) {
+      MUTUAL_FOLLOW_HASHTAG_RE.lastIndex = 0;
+      return '正文含求互关话题标签';
+    }
+    MUTUAL_FOLLOW_HASHTAG_RE.lastIndex = 0;
+    if (exclusions.has('text-only') && !article.querySelector('[data-testid="tweetPhoto"], [data-testid="videoPlayer"], [data-testid="card.wrapper"], [data-testid="card.layoutLarge.media"], [data-testid="card.layoutSmall.media"]')) {
+      return '纯文字帖子';
+    }
+    return '';
+  }
+
   function replyLanguageMode() {
     return ['auto', 'en', 'zh', 'ja'].includes(settings.replyLanguageMode)
       ? settings.replyLanguageMode : 'auto';
@@ -4425,11 +4456,18 @@
     const targetData = tweetDataStore.get(String(getTweetId(article) || ''));
     const parentId = String(targetData?.replyToTweetId || '');
     let parentText = '';
+    let parentIsOwnPost = false;
     if (parentId) {
       const parentArticle = Array.from(document.querySelectorAll('article[data-testid="tweet"], article'))
         .find((candidate) => String(getTweetId(candidate)) === parentId);
-      if (parentArticle) parentText = getPostText(parentArticle).slice(0, 1500);
-      else if (tweetDataStore.get(parentId)?.text) parentText = String(tweetDataStore.get(parentId).text).slice(0, 1500);
+      const parentData = tweetDataStore.get(parentId);
+      if (parentArticle) {
+        parentText = getPostText(parentArticle).slice(0, 1500);
+        parentIsOwnPost = isOwnPost(parentArticle);
+      } else if (parentData?.text) {
+        parentText = String(parentData.text).slice(0, 1500);
+        parentIsOwnPost = matchesOwnHandle(parentData.screenName, ownHandleSet());
+      }
     }
     const siblingComments = relevantComments.filter((comment) => {
       const normalized = String(comment || '').replace(/\s+/g, ' ').trim();
@@ -4437,6 +4475,7 @@
     });
     const sections = [];
     if (parentText) sections.push(`原帖内容：\n${parentText}`);
+    if (parentIsOwnPost) sections.push('重要上下文：上面的原帖是当前用户自己的帖子。你正在回复该帖子下的一条评论，而不是以第三方身份回复原帖作者；请以原帖作者/账号本人身份、结合评论内容自然回应。');
     sections.push(`目标评论：\n${postText}`);
     if (siblingComments.length) {
       sections.push(`其他评论（已排除广告）：\n${siblingComments.slice(0, 6).map((comment, index) => `${index + 1}. ${comment}`).join('\n')}`);
@@ -4734,6 +4773,12 @@
       return true;
     }
     if (shouldSkipBlockedAutomation(article, '全自动回复')) {
+      beginFullReplyReturn(flow);
+      return true;
+    }
+    const exclusionReason = fullReplyExclusionReason(article);
+    if (exclusionReason) {
+      bridgeSend('XEE_LOG', { line: `全自动回复跳过帖子 ${tweetId}：${exclusionReason}` });
       beginFullReplyReturn(flow);
       return true;
     }
@@ -5063,6 +5108,12 @@
       const tweetId = getTweetId(article);
       if (!tweetId || fullReplyWasVisited(tweetId) || isPromotedArticle(article) || !getPostText(article)) continue;
       if (!authorHandle(article) || isOwnPost(article)) continue;
+      const exclusionReason = fullReplyExclusionReason(article);
+      if (exclusionReason) {
+        fullReplySkipped.add(String(tweetId));
+        bridgeSend('XEE_LOG', { line: `全自动回复跳过帖子 ${tweetId}：${exclusionReason}` });
+        continue;
+      }
       if (!isAutomaticReplyLanguageAllowed(article)) {
         fullReplySkipped.add(String(tweetId));
         bridgeSend('XEE_LOG', { line: `全自动回复跳过帖子 ${tweetId}：帖子语言不在已勾选的回复语言范围内` });
