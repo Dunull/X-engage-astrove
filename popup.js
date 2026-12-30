@@ -31,6 +31,7 @@ const DEFAULTS = {
   dailyLikeLimit: 100,
   dailyReplyLimit: 50,
   fullReplyPerRunLimit: 10,
+  fullReplyExclude: [],
   afterReplyLikeWaitMinMs: 2000,
   afterReplyLikeWaitMaxMs: 5000,
   enterPostWaitMinMs: 8000,
@@ -50,7 +51,7 @@ const DEFAULTS = {
   followMaxFollowing: 2000,
   followMinRatioPercent: 85,
   unfollowMaxPerRun: 50,
-  ownHandles: '',
+  ownHandles: 'astrovelab',
   blockedUserIds: 'whyyoutouzhele, SydneyDad1, wangzhian8848, fangshimin, HuXijin_GT, chenping_2018, YMN2018, shenyi_2018, ma_dugong, wangdan1989, wuerkaixi, tengbiao, realcaixia, iguangcheng, shenmacro, zhangjie_2020',
   autoFollow: false,
   leaderboardEnabled: true,
@@ -303,6 +304,10 @@ function fillForm() {
   setValue('daily-like-limit', settings.dailyLikeLimit);
   setValue('daily-reply-limit', settings.dailyReplyLimit);
   setValue('full-reply-per-run-limit', settings.fullReplyPerRunLimit);
+  const fullReplyExclude = new Set(Array.isArray(settings.fullReplyExclude) ? settings.fullReplyExclude : []);
+  setValue('full-reply-exclude-blue', fullReplyExclude.has('blue'));
+  setValue('full-reply-exclude-text-only', fullReplyExclude.has('text-only'));
+  setValue('full-reply-exclude-mutual', fullReplyExclude.has('mutual'));
   setValue('own-handles', settings.ownHandles);
   setValue('blocked-user-ids', settings.blockedUserIds);
   setDurationValue('enter-min', settings.enterPostWaitMinMs, 1000);
@@ -546,6 +551,11 @@ function buildAutomationPatch() {
     dailyLikeLimit: Math.max(1, Math.min(2000, number('daily-like-limit', 100))),
     dailyReplyLimit: Math.max(1, Math.min(2000, number('daily-reply-limit', 50))),
     fullReplyPerRunLimit: Math.max(1, Math.min(2000, Math.round(number('full-reply-per-run-limit', 10)))),
+    fullReplyExclude: [
+      $('full-reply-exclude-blue').checked ? 'blue' : '',
+      $('full-reply-exclude-text-only').checked ? 'text-only' : '',
+      $('full-reply-exclude-mutual').checked ? 'mutual' : '',
+    ].filter(Boolean),
     ownHandles: $('own-handles').value.trim(),
     blockedUserIds: $('blocked-user-ids').value.trim(),
     enterPostWaitMinMs: seconds('enter-min', 8000),
@@ -698,7 +708,7 @@ function onSettingChanged(id, group, immediate) {
 
 const AUTO_SAVE_GROUPS = {
   ai: ['ai-provider', 'ai-model', 'ai-count', 'ai-base-url', 'ollama-url', 'ollama-model', 'ai-key', 'system-prompt', 'prompt-template', 'prompt-text', 'temporary-chat'],
-  automation: ['auto-like', 'auto-draft', 'reply-language-mode', 'reply-post-language-auto', 'reply-post-language-en', 'reply-post-language-zh', 'reply-post-language-ja', 'reply-post-language-other', 'follow-region-zh', 'follow-region-ja', 'follow-region-en', 'daily-like-limit', 'daily-reply-limit', 'full-reply-per-run-limit', 'own-handles', 'blocked-user-ids', 'enter-min', 'enter-max', 'after-reply-like-min', 'after-reply-like-max', 'humanize-actions', 'human-action-min', 'human-action-max', 'human-pause-min', 'human-pause-max', 'human-idle-min', 'human-idle-max', 'auto-follow', 'follow-max-followers', 'follow-max-following', 'follow-min-ratio', 'follow-interval', 'follow-cooldown-min', 'follow-cooldown-max', 'unfollow-max-per-run'],
+  automation: ['auto-like', 'auto-draft', 'reply-language-mode', 'reply-post-language-auto', 'reply-post-language-en', 'reply-post-language-zh', 'reply-post-language-ja', 'reply-post-language-other', 'follow-region-zh', 'follow-region-ja', 'follow-region-en', 'daily-like-limit', 'daily-reply-limit', 'full-reply-per-run-limit', 'full-reply-exclude-blue', 'full-reply-exclude-text-only', 'full-reply-exclude-mutual', 'own-handles', 'blocked-user-ids', 'enter-min', 'enter-max', 'after-reply-like-min', 'after-reply-like-max', 'humanize-actions', 'human-action-min', 'human-action-max', 'human-pause-min', 'human-pause-max', 'human-idle-min', 'human-idle-max', 'auto-follow', 'follow-max-followers', 'follow-max-following', 'follow-min-ratio', 'follow-interval', 'follow-cooldown-min', 'follow-cooldown-max', 'unfollow-max-per-run'],
   display: ['theme-mode', 'font-scale', 'leaderboard-enabled', 'leaderboard-count', 'stalled-threshold', 'trending-threshold', 'viral-threshold', 'high-reply-rate', 'high-retweet-rate', 'high-like-rate', 'badge-style'],
 };
 
@@ -721,6 +731,10 @@ async function togglePageAutomation(feature, button) {
   button.dataset.busy = 'true';
   updatePageAutomationUi();
   try {
+    // Flush pending edits first so a just-changed limit/filter is applied before
+    // the user starts a page-level automation run.
+    await flushAutoSave('automation');
+    if (saveErrorMessage) throw new Error(saveErrorMessage);
     const tab = await activeTab();
     if (!isXPage(tab) || !tab.id) throw new Error('请先在当前标签页打开 X');
     await refreshPageAutomationStatus(tab);
