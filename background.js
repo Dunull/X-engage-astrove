@@ -39,6 +39,8 @@ const DEFAULT_SETTINGS = {
   fullReplyExclude: ['non-blue', 'text-only', 'mutual'],
   afterReplyLikeWaitMinMs: 2000,
   afterReplyLikeWaitMaxMs: 5000,
+  fullReplyAfterDoneWaitMinMs: 2000,
+  fullReplyAfterDoneWaitMaxMs: 5000,
   enterPostWaitMinMs: 8000,
   enterPostWaitMaxMs: 13000,
   humanizeAutomation: true,

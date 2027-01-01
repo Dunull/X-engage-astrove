@@ -83,3 +83,26 @@ test('reply defaults: exclusions all on, zh+ja post language, auto-like on', () 
   // Existing installs get the new defaults applied exactly once.
   assert.match(background, /replyDefaultsMigrated/);
 });
+
+test('reply text is typed character by character, not pasted at once', () => {
+  assert.match(source, /async function typeTextIntoReply/);
+  assert.match(source, /document\.execCommand\('insertText', false, segment\)/);
+  assert.match(source, /typingDelayMs\(segment, segments\.length\)/);
+  // Paste is only a fallback when typing was rejected before any character.
+  assert.match(source, /typed === null|typed === false/);
+});
+
+test('full auto reply waits a configurable 2-5s after reply and like', () => {
+  for (const file of ['background.js', 'popup.js', 'content.js']) {
+    const text = fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+    assert.match(text, /fullReplyAfterDoneWaitMinMs: 2000/, file);
+    assert.match(text, /fullReplyAfterDoneWaitMaxMs: 5000/, file);
+  }
+  assert.match(source, /settings\.fullReplyAfterDoneWaitMinMs/);
+  assert.doesNotMatch(source, /const returnDelayMs = randomBetween\(0, 1000\)/);
+});
+
+test('translation popup has no view-only suffix', () => {
+  assert.doesNotMatch(source, /仅供查看/);
+  assert.match(source, /自动回复中文翻译：/);
+});

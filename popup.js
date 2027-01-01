@@ -34,6 +34,8 @@ const DEFAULTS = {
   fullReplyExclude: ['non-blue', 'text-only', 'mutual'],
   afterReplyLikeWaitMinMs: 2000,
   afterReplyLikeWaitMaxMs: 5000,
+  fullReplyAfterDoneWaitMinMs: 2000,
+  fullReplyAfterDoneWaitMaxMs: 5000,
   enterPostWaitMinMs: 8000,
   enterPostWaitMaxMs: 13000,
   humanizeAutomation: true,
@@ -315,6 +317,8 @@ function fillForm() {
   setDurationValue('enter-max', settings.enterPostWaitMaxMs, 1000);
   setDurationValue('after-reply-like-min', settings.afterReplyLikeWaitMinMs, 1000);
   setDurationValue('after-reply-like-max', settings.afterReplyLikeWaitMaxMs, 1000);
+  setDurationValue('full-reply-after-done-min', settings.fullReplyAfterDoneWaitMinMs, 1000);
+  setDurationValue('full-reply-after-done-max', settings.fullReplyAfterDoneWaitMaxMs, 1000);
   setValue('humanize-actions', settings.humanizeAutomation !== false);
   setValue('human-action-min', settings.humanActionEveryMin);
   setValue('human-action-max', settings.humanActionEveryMax);
@@ -563,6 +567,8 @@ function buildAutomationPatch() {
     enterPostWaitMaxMs: seconds('enter-max', 13000),
     afterReplyLikeWaitMinMs: seconds('after-reply-like-min', 2000),
     afterReplyLikeWaitMaxMs: seconds('after-reply-like-max', 5000),
+    fullReplyAfterDoneWaitMinMs: seconds('full-reply-after-done-min', 2000),
+    fullReplyAfterDoneWaitMaxMs: seconds('full-reply-after-done-max', 5000),
     humanizeAutomation: $('humanize-actions').checked,
     humanActionEveryMin: Math.max(1, Math.min(50, number('human-action-min', 3))),
     humanActionEveryMax: Math.max(1, Math.min(50, number('human-action-max', 6))),

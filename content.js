@@ -40,6 +40,8 @@
     fullReplyExclude: ['non-blue', 'text-only', 'mutual'],
     afterReplyLikeWaitMinMs: 2000,
     afterReplyLikeWaitMaxMs: 5000,
+    fullReplyAfterDoneWaitMinMs: 2000,
+    fullReplyAfterDoneWaitMaxMs: 5000,
     enterPostWaitMinMs: 8000,
     enterPostWaitMaxMs: 13000,
     humanizeAutomation: true,
@@ -3349,7 +3351,7 @@
   function showAutomaticReplyTranslation(translatedText) {
     const translated = String(translatedText || '').trim();
     if (!translated) return;
-    const notice = `自动回复中文翻译（仅供查看，不会填入回复框）：${translated}`;
+    const notice = `自动回复中文翻译：${translated}`;
     setAutomationStatusNotice('reply', notice, 60000);
     showToast(notice, 'info');
   }
@@ -3778,7 +3780,7 @@
         if (!isXPrefilledMentionOnly(article, editor) || !clearXPrefilledMention(article, editor)) return null;
       }
       const beforeInsertText = replyEditorText(editor);
-      if (insertTextIntoReply(editor, value)) {
+      if (await insertTextIntoReply(editor, value)) {
         await wait(160 + attempt * 120);
         const current = currentReplyEditor(article, editor);
         if (current && replyEditorMatches(current, value)) {
@@ -3811,7 +3813,70 @@
     } catch (_) {}
   }
 
-  function insertTextIntoReply(editable, text) {
+  // 逐字输入的间隔：正常快速打字约每字 40-90ms，标点后稍停、
+  // 空格稍快，并带随机抖动，避免整段一次性粘贴进回复框。
+  function typingDelayMs(segment, totalSegments = 0) {
+    // 长回复适当加速，总时长控制在约 6 秒内。
+    const scale = totalSegments > 80 ? 80 / totalSegments : 1;
+    if (/[。！？!?…、，,.；;：:]/.test(segment)) return (90 + Math.random() * 90) * scale;
+    if (/\s/.test(segment)) return (25 + Math.random() * 35) * scale;
+    return (38 + Math.random() * 52) * scale;
+  }
+
+  function typingSegments(value) {
+    try {
+      if (typeof Intl !== 'undefined' && Intl.Segmenter) {
+        return Array.from(new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(value),
+          (part) => part.segment);
+      }
+    } catch (_) {}
+    return Array.from(value);
+  }
+
+  // 逐字打进回复框。返回 true 表示打完且内容匹配；中途失败且已
+  // 改变编辑器时返回 false，调用方不会重放整段造成重复文本。
+  async function typeTextIntoReply(editable, value) {
+    const segments = typingSegments(value);
+    const isFormField = editable instanceof HTMLTextAreaElement || editable instanceof HTMLInputElement;
+    editable.focus();
+    if (isFormField) {
+      const proto = editable instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+      const setValue = (next) => { if (setter) setter.call(editable, next); else editable.value = next; };
+      setValue('');
+      let typed = '';
+      for (const segment of segments) {
+        if (!editable.isConnected) return false;
+        typed += segment;
+        setValue(typed);
+        editable.dispatchEvent(new InputEvent('input', {
+          bubbles: true, inputType: 'insertText', data: segment,
+        }));
+        await new Promise((resolve) => setTimeout(resolve, typingDelayMs(segment, segments.length)));
+      }
+      editable.dispatchEvent(new Event('change', { bubbles: true }));
+      return replyEditorMatches(editable, value);
+    }
+    selectReplyEditorContents(editable);
+    let typedAny = false;
+    for (const segment of segments) {
+      if (!editable.isConnected) return false;
+      if (document.activeElement !== editable) {
+        editable.focus();
+        moveReplyCaretToEnd(editable);
+      }
+      const ok = segment === '\n'
+        ? document.execCommand('insertParagraph', false)
+        : document.execCommand('insertText', false, segment);
+      if (!ok && !typedAny) return null; // 编辑器拒绝逐字输入，走粘贴兜底
+      if (!ok) return false;
+      typedAny = true;
+      await new Promise((resolve) => setTimeout(resolve, typingDelayMs(segment, segments.length)));
+    }
+    return replyEditorMatches(editable, value);
+  }
+
+  async function insertTextIntoReply(editable, text) {
     if (!editable || !String(text || '').trim()) return false;
     const value = String(text).trim();
     const initialText = replyEditorText(editable);
@@ -3830,28 +3895,11 @@
       return inputObserved;
     };
 
-    if (editable instanceof HTMLTextAreaElement || editable instanceof HTMLInputElement) {
-      const proto = editable instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
-      const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
-      if (setter) setter.call(editable, value); else editable.value = value;
-      dispatchInput();
-      editable.dispatchEvent(new Event('change', { bubbles: true }));
-      return replyEditorMatches(editable, value);
-    }
-
-    // execCommand performs a real edit and normally emits its own input event.
-    // Only synthesize one if the browser changed the editor without emitting it;
-    // dispatching a second insertText event can make X render the reply twice.
-    selectReplyEditorContents(editable);
-    const commandEmittedInput = runAndObserveInput(() => document.execCommand('insertText', false, value));
-    if (replyEditorMatches(editable, value)) {
-      if (!commandEmittedInput) dispatchInput();
-      return true;
-    }
-    // If the command changed the editor but X has not reconciled it yet, do not
-    // immediately paste/set the same reply again; that caused a long draft to flash
-    // before the final text. Let the caller wait for X's render and verify once.
-    if (replyEditorText(editable) !== initialText) return false;
+    // 优先逐字打入，像正常快速打字；只有编辑器完全拒绝逐字输入
+    // （一个字都没进去）时才退回整段粘贴兜底。
+    const typed = await typeTextIntoReply(editable, value);
+    if (typed) return true;
+    if (typed === false || replyEditorText(editable) !== initialText) return false;
 
     selectReplyEditorContents(editable);
     const pasteEmittedInput = runAndObserveInput(() => {
@@ -3867,7 +3915,6 @@
     if (replyEditorText(editable) !== initialText) return false;
 
     // Last-resort DOM update for X composer variants that reject execCommand.
-    // Dispatching one input event lets React reconcile the controlled contenteditable.
     try {
       editable.textContent = value;
       dispatchInput();
@@ -3941,7 +3988,7 @@
       if (replyNeedsChineseTranslation(candidate)) {
         try {
           const translated = await translateReplyToChinese(candidate);
-          if (translated) showToast(`中文翻译（仅供查看，不会发送）：${translated}`, 'info', 9000);
+          if (translated) showToast(`中文翻译：${translated}`, 'info', 9000);
         } catch (_) { /* 翻译失败不影响已填入的原文 */ }
       }
     } catch (error) {
@@ -5746,9 +5793,17 @@
       if (pageAutomation.autoReplyFull && flow.likeOrder === 'after' && settings.autoLike) {
         await fullAutoLikeTarget(article, { deferPause: true, flow, skipStepWait: true });
       }
-      const returnDelayMs = randomBetween(0, 1000);
+      // 回复完成并点赞后稍作停留再返回主页，避免动作连贯得不像真人；
+      // 等待时长可在设置中调整（默认随机 2-5 秒）。
+      const returnDelayMs = randomBetween(
+        configuredTimeMs(settings.fullReplyAfterDoneWaitMinMs, 2000),
+        configuredTimeMs(settings.fullReplyAfterDoneWaitMaxMs, 5000),
+      );
+      setAutomationStatusNotice('reply', `回复完成，等待 ${Math.round(returnDelayMs / 1000)} 秒后返回主页`, returnDelayMs + 1000);
+      automationHeartbeat('reply');
       await new Promise((resolve) => setTimeout(resolve, returnDelayMs));
-      bridgeSend('XEE_LOG', { line: `回复已发送，等待 ${returnDelayMs}ms 后返回主页` });
+      automationHeartbeat('reply');
+      bridgeSend('XEE_LOG', { line: `回复已发送并点赞，等待 ${returnDelayMs}ms 后返回主页` });
       beginFullReplyReturn(flow);
       return true;
     } catch (error) {
