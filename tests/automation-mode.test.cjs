@@ -133,7 +133,7 @@ test('in-progress reply is not blocked by follow occupation (no deadlock)', () =
 test('full reply per-minute rate limit wired end to end', () => {
   assert.match(read('popup.html'), /id="full-reply-interval-min"/);
   assert.match(read('popup.js'), /fullReplyIntervalMinSec:/);
-  assert.match(read('background.js'), /fullReplyIntervalMinSec: 10/);
+  assert.match(read('background.js'), /fullReplyIntervalMinSec: 30/);
   const src = read('content.js');
   assert.match(src, /fullReplyRateLimitWaitMs/);
   assert.match(src, /回复间隔中/);
