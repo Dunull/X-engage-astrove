@@ -27,16 +27,16 @@ const DEFAULT_SETTINGS = {
   aiSelectedPromptId: 'default',
   aiTemporaryChat: true,
   replyLanguageMode: 'ja',
-  replyPostLanguage: ['ja'],
+  replyPostLanguage: ['zh', 'ja'],
   aiReplyCount: 5,
   maxChars: 15,
   uiFontScale: 1.2,
-  autoLike: false,
+  autoLike: true,
   autoReplyDraft: false,
   dailyLikeLimit: 100,
   dailyReplyLimit: 50,
   fullReplyPerRunLimit: 10,
-  fullReplyExclude: [],
+  fullReplyExclude: ['non-blue', 'text-only', 'mutual'],
   afterReplyLikeWaitMinMs: 2000,
   afterReplyLikeWaitMaxMs: 5000,
   enterPostWaitMinMs: 8000,
@@ -61,6 +61,9 @@ const DEFAULT_SETTINGS = {
   blockedUsersDefaultMigrated: true,
   // 旧默认值迁移只允许执行一次；迁移后用户显式选择 auto / 三地区等值必须保留。
   legacyDefaultsMigrated: false,
+  // 2027-01-01 新默认（排除条件全选、回复帖子语言中文+日文、回复后自动点赞开）
+  // 只对已有安装应用一次；之后用户改动不再被覆盖。
+  replyDefaultsMigrated: false,
   autoFollow: false,
   leaderboardEnabled: true,
   leaderboardCount: 10,
@@ -143,6 +146,12 @@ async function getSettings() {
   // 'non-blue'，避免升级后行为突然反转；需要新行为的用户重新勾选即可。
   if (Array.isArray(sync.fullReplyExclude) && sync.fullReplyExclude.includes('blue')) {
     migratedFollowDefaults.fullReplyExclude = sync.fullReplyExclude.filter((value) => value !== 'blue');
+  }
+  if (!sync.replyDefaultsMigrated) {
+    migratedFollowDefaults.fullReplyExclude = [...DEFAULT_SETTINGS.fullReplyExclude];
+    migratedFollowDefaults.replyPostLanguage = [...DEFAULT_SETTINGS.replyPostLanguage];
+    migratedFollowDefaults.autoLike = DEFAULT_SETTINGS.autoLike;
+    migratedFollowDefaults.replyDefaultsMigrated = true;
   }
   if (Object.keys(migratedFollowDefaults).length) {
     Object.assign(merged, migratedFollowDefaults);

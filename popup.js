@@ -23,15 +23,15 @@ const DEFAULTS = {
   aiSelectedPromptId: 'default',
   aiTemporaryChat: true,
   replyLanguageMode: 'ja',
-  replyPostLanguage: ['ja'],
+  replyPostLanguage: ['zh', 'ja'],
   aiReplyCount: 5,
   uiFontScale: 1.2,
-  autoLike: false,
+  autoLike: true,
   autoReplyDraft: false,
   dailyLikeLimit: 100,
   dailyReplyLimit: 50,
   fullReplyPerRunLimit: 10,
-  fullReplyExclude: [],
+  fullReplyExclude: ['non-blue', 'text-only', 'mutual'],
   afterReplyLikeWaitMinMs: 2000,
   afterReplyLikeWaitMaxMs: 5000,
   enterPostWaitMinMs: 8000,
@@ -296,7 +296,7 @@ function fillForm() {
   setValue('system-prompt', settings.aiSysPrompt);
   setValue('temporary-chat', settings.aiTemporaryChat);
   setValue('reply-language-mode', settings.replyLanguageMode || 'ja');
-  const postLanguages = normalizeSelection(settings.replyPostLanguage, ['auto', ...REPLY_POST_LANGUAGES], ['ja'], ['ja']);
+  const postLanguages = normalizeSelection(settings.replyPostLanguage, ['auto', ...REPLY_POST_LANGUAGES], ['zh', 'ja'], ['zh', 'ja']);
   for (const language of ['auto', ...REPLY_POST_LANGUAGES]) {
     setValue(`reply-post-language-${language}`, postLanguages.includes(language));
   }

@@ -59,11 +59,27 @@ test('parses batch translation JSON in order', () => {
   assert.deepEqual(api.parseTranslationList('1. 太厉害了\n2. 我懂', 2), ['太厉害了', '我懂']);
 });
 
-test('translation is display-only: fill and copy use original candidate', () => {
-  // Static guard: candidate fill/copy handlers must reference `candidate`
+test('translation is display-only and panel has no copy button or prefix', () => {
+  // Static guard: candidate fill handler must reference `candidate`
   // (original), never the translation node/text.
   assert.match(source, /await fillReply\(article, candidate, preferredEditor\)/);
-  assert.match(source, /navigator\.clipboard\.writeText\(candidate\)/);
-  assert.match(source, /中文翻译（仅供查看，不会发送）/);
   assert.doesNotMatch(source, /fillReply\(article, translation/);
+  // Compact panel: no copy button, no translation prefix label.
+  assert.doesNotMatch(source, /copy\.textContent = '复制'/);
+  assert.doesNotMatch(source, /navigator\.clipboard\.writeText\(candidate\)/);
+  const panelStart = source.indexOf('function renderCandidates');
+  const panelEnd = source.indexOf('function openAiPanel');
+  assert.doesNotMatch(source.slice(panelStart, panelEnd), /中文翻译（仅供查看，不会发送）/);
+});
+
+test('reply defaults: exclusions all on, zh+ja post language, auto-like on', () => {
+  for (const file of ['background.js', 'popup.js', 'content.js']) {
+    const text = fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+    assert.match(text, /replyPostLanguage: \['zh', 'ja'\]/, file);
+    assert.match(text, /autoLike: true/, file);
+    assert.match(text, /fullReplyExclude: \['non-blue', 'text-only', 'mutual'\]/, file);
+  }
+  const background = fs.readFileSync(path.join(__dirname, '..', 'background.js'), 'utf8');
+  // Existing installs get the new defaults applied exactly once.
+  assert.match(background, /replyDefaultsMigrated/);
 });

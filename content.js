@@ -28,16 +28,16 @@
     aiSelectedPromptId: 'default',
     aiTemporaryChat: true,
     replyLanguageMode: 'ja',
-    replyPostLanguage: ['ja'],
+    replyPostLanguage: ['zh', 'ja'],
     aiReplyCount: 5,
     maxChars: 15,
     uiFontScale: 1.2,
-    autoLike: false,
+    autoLike: true,
     autoReplyDraft: false,
     dailyLikeLimit: 100,
     dailyReplyLimit: 50,
     fullReplyPerRunLimit: 10,
-    fullReplyExclude: [],
+    fullReplyExclude: ['non-blue', 'text-only', 'mutual'],
     afterReplyLikeWaitMinMs: 2000,
     afterReplyLikeWaitMaxMs: 5000,
     enterPostWaitMinMs: 8000,
@@ -3201,7 +3201,7 @@
 
   // 批量翻译候选回复：一次请求翻译全部候选，避免逐条请求撞频率限制。
   // 返回与输入等长的数组，不需要翻译的位置为 ''。翻译只用于展示，
-  // 填入/复制/发送始终只用原文候选，绝不拼接翻译。
+  // 填入/发送始终只用原文候选，绝不拼接翻译。
   async function translateRepliesToChinese(replyTexts) {
     const list = Array.isArray(replyTexts) ? replyTexts : [];
     const result = list.map(() => '');
@@ -3860,21 +3860,23 @@
       const text = document.createElement('p');
       text.className = 'xee-ai-candidate-text';
       text.textContent = candidate;
-      // 中文翻译只展示在候选下方供看懂；填入/复制/发送只用 candidate 原文。
+      // 中文翻译只展示在候选下方供看懂；填入/发送只用 candidate 原文。
       let translation = null;
       if (replyNeedsChineseTranslation(candidate)) {
         translation = document.createElement('p');
         translation.className = 'xee-ai-candidate-translation';
-        translation.textContent = '中文翻译生成中…（仅供查看，不会发送）';
+        translation.textContent = '翻译中…';
         translationNodes[index] = translation;
       }
       const actions = document.createElement('div');
       actions.className = 'xee-ai-candidate-actions';
       const insert = document.createElement('button');
       insert.type = 'button';
-      insert.textContent = '填入回复';
-      insert.className = 'xee-button xee-button-primary';
-      insert.addEventListener('click', async () => {
+      insert.textContent = '填入';
+      insert.className = 'xee-button xee-button-primary xee-ai-insert';
+      insert.setAttribute('aria-label', `填入候选 ${index + 1}`);
+      const fillCandidate = async () => {
+        if (insert.disabled) return;
         insert.disabled = true;
         try {
           await fillReply(article, candidate, preferredEditor);
@@ -3884,18 +3886,13 @@
           showToast(e.message || '填入失败', 'error');
           insert.disabled = false;
         }
+      };
+      insert.addEventListener('click', fillCandidate);
+      item.title = '点击填入回复框';
+      item.addEventListener('click', (event) => {
+        if (!event.target.closest('button')) void fillCandidate();
       });
-      const copy = document.createElement('button');
-      copy.type = 'button';
-      copy.textContent = '复制';
-      copy.className = 'xee-button xee-button-quiet';
-      copy.addEventListener('click', async () => {
-        try {
-          await navigator.clipboard.writeText(candidate);
-          showToast('已复制到剪贴板', 'success');
-        } catch (_) { showToast('复制失败，请手动选择文本', 'error'); }
-      });
-      actions.append(insert, copy);
+      actions.append(insert);
       if (translation) item.append(text, translation, actions);
       else item.append(text, actions);
       list.appendChild(item);
@@ -3907,13 +3904,11 @@
           translations.forEach((translated, index) => {
             const node = translationNodes[index];
             if (!node?.isConnected) return;
-            node.textContent = translated
-              ? `中文翻译（仅供查看，不会发送）：${translated}`
-              : '中文翻译暂不可用（原文不受影响）';
+            node.textContent = translated || '翻译暂不可用';
           });
         } catch (_) {
           translationNodes.forEach((node) => {
-            if (node?.isConnected) node.textContent = '中文翻译暂不可用（原文不受影响）';
+            if (node?.isConnected) node.textContent = '翻译暂不可用';
           });
         } finally {
           if (panel.isConnected) {
@@ -3934,13 +3929,13 @@
     panel.setAttribute('aria-label', 'AI 回复候选');
     panel.innerHTML = `
       <header class="xee-ai-panel-header">
-        <div><span class="xee-ai-brand-mark">✦</span><div><strong>AI 回复候选</strong><small class="xee-ai-subtitle">生成后选择填入，发布前可自行修改</small></div></div>
+        <span class="xee-ai-brand-mark">✦</span><strong>AI 回复</strong>
+        <select class="xee-prompt-select" aria-label="提示模板"></select>
+        <button type="button" class="xee-ai-icon-button xee-regenerate" aria-label="重新生成" title="重新生成">↻</button>
         <button type="button" class="xee-panel-close" aria-label="关闭">×</button>
       </header>
-      <div class="xee-ai-panel-tools"><label class="xee-prompt-label">提示模板<select class="xee-prompt-select"></select></label><button type="button" class="xee-button xee-button-primary xee-regenerate">生成</button></div>
-      <div class="xee-ai-status" aria-live="polite">正在准备…</div>
+      <div class="xee-ai-status" aria-live="polite">准备中…</div>
       <div class="xee-ai-results"></div>
-      <footer class="xee-ai-panel-footer">AI 输出可能不准确，请检查内容后再发布</footer>
     `;
     document.body.appendChild(panel);
     panel.__xeeAnchor = anchor;
@@ -3978,8 +3973,8 @@
     const composerButton = anchor?.matches?.('[data-xee-ai-button]') ? anchor : null;
     if (composerButton) setComposerAiButtonLoading(composerButton, true);
     button.disabled = true;
-    button.textContent = '生成中…';
-    status.textContent = '正在生成回复候选…';
+    button.textContent = '…';
+    status.textContent = '生成中…';
     status.dataset.kind = 'loading';
     list.replaceChildren();
     try {
@@ -3993,8 +3988,8 @@
         : ({ en: '英文', zh: '中文', ja: '日语' }[mode] || '自动');
       const targetCount = Math.max(1, Math.min(10, Number(settings.aiReplyCount) || 5));
       status.textContent = candidates.length < targetCount
-        ? `已生成 ${candidates.length} / ${targetCount} 条（模型少给，已补生成；回复语言：${replyLanguage}）`
-        : `已生成 ${candidates.length} 条（回复语言：${replyLanguage}）`;
+        ? `${candidates.length} / ${targetCount} 条 · ${replyLanguage}`
+        : `${candidates.length} 条 · ${replyLanguage} · 点击填入`;
       status.dataset.kind = 'success';
     } catch (e) {
       if (!panel.isConnected) return;
@@ -4004,7 +3999,7 @@
       if (composerButton?.isConnected) setComposerAiButtonLoading(composerButton, false);
       if (panel.isConnected) {
         button.disabled = false;
-        button.textContent = '重新生成';
+        button.textContent = '↻';
         positionPanel(panel, anchor);
       }
     }

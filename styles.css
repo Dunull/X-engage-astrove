@@ -499,16 +499,16 @@ button.xee-ai-composer-button .xee-ai-button-label { color: #fff !important; }
 .xee-ai-panel {
   position: fixed !important;
   z-index: 2147483000 !important;
-  width: min(360px, calc(100vw - 24px));
-  max-height: min(72vh, 620px);
+  width: min(340px, calc(100vw - 24px));
+  max-height: min(72vh, 560px);
   overflow: hidden;
   display: flex;
   flex-direction: column;
   border: 1px solid rgba(47, 43, 57, .14);
-  border-radius: 16px;
+  border-radius: 14px;
   background: #fffdf9;
   color: #242126;
-  box-shadow: 0 16px 50px rgba(19, 18, 25, .23), 0 2px 8px rgba(19, 18, 25, .08);
+  box-shadow: 0 14px 42px rgba(19, 18, 25, .22), 0 2px 8px rgba(19, 18, 25, .08);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   font-size: var(--xee-font-size-13px, 15.6px);
   line-height: 1.4;
@@ -521,56 +521,51 @@ button.xee-ai-composer-button .xee-ai-button-label { color: #fff !important; }
 .xee-ai-panel-header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 14px 16px 11px;
+  gap: 7px;
+  padding: 8px 9px;
   border-bottom: 1px solid #eee9e2;
 }
-.xee-ai-panel-header > div { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .xee-ai-brand-mark {
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 23px;
+  height: 23px;
   flex: 0 0 auto;
-  border-radius: 10px;
+  border-radius: 7px;
   color: #fff;
   background: linear-gradient(145deg, #9373e4, #6041b6);
-  font-size: var(--xee-font-size-17px, 20.4px);
+  font-size: var(--xee-font-size-12px, 14.4px);
 }
-.xee-ai-panel-header strong { display: block; font-size: var(--xee-font-size-14px, 16.8px); font-weight: 750; }
-.xee-ai-subtitle { display: block; margin-top: 2px; color: #77717b; font-size: var(--xee-font-size-11px, 13.2px); }
-button.xee-panel-close {
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  border: 0;
-  border-radius: 9px;
-  color: #77717b;
-  background: transparent;
-  font: 400 var(--xee-font-size-24px, 28.8px)/1 sans-serif;
-  cursor: pointer;
-}
-button.xee-panel-close:hover { color: #29252e; background: #f2eee8; }
-.xee-ai-panel-tools {
-  display: flex;
-  align-items: end;
-  gap: 8px;
-  padding: 11px 14px 8px;
-}
-.xee-prompt-label { display: flex; flex: 1; flex-direction: column; gap: 4px; min-width: 0; color: #78717d; font-size: var(--xee-font-size-11px, 13.2px); font-weight: 650; }
+.xee-ai-panel-header strong { flex: 0 0 auto; font-size: var(--xee-font-size-13px, 15.6px); font-weight: 750; }
 .xee-prompt-select {
-  width: 100%;
-  height: 34px;
-  padding: 0 9px;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 27px;
+  padding: 0 6px;
   border: 1px solid #e2ddd6;
-  border-radius: 8px;
+  border-radius: 7px;
   outline: none;
   color: #312c35;
   background: #fff;
-  font: 500 var(--xee-font-size-12px, 14.4px)/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font: 500 var(--xee-font-size-11px, 13.2px)/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 .xee-prompt-select:focus { border-color: #987ce5; box-shadow: 0 0 0 2px rgba(141, 108, 232, .14); }
+button.xee-ai-icon-button,
+button.xee-panel-close {
+  width: 27px;
+  height: 27px;
+  flex: 0 0 auto;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  color: #77717b;
+  background: transparent;
+  font: 500 var(--xee-font-size-16px, 19.2px)/1 sans-serif;
+  cursor: pointer;
+}
+button.xee-ai-icon-button:hover:not(:disabled),
+button.xee-panel-close:hover { color: #29252e; background: #f2eee8; }
+button.xee-ai-icon-button:disabled { opacity: .45; cursor: wait; }
 .xee-button {
   display: inline-flex;
   align-items: center;
@@ -587,22 +582,23 @@ button.xee-panel-close:hover { color: #29252e; background: #f2eee8; }
 .xee-button:disabled { opacity: .55; cursor: wait; }
 .xee-button-primary { color: #fff; background: #6749bd; }
 .xee-button-primary:hover:not(:disabled) { background: #5738aa; }
-.xee-button-quiet { color: #655a70; border-color: #e6e0eb; background: #fff; }
-.xee-button-quiet:hover { background: #f5f1f8; }
-.xee-ai-status { padding: 2px 15px 8px; color: #716b75; font-size: var(--xee-font-size-12px, 14.4px); }
+.xee-ai-status { padding: 6px 11px 1px; color: #716b75; font-size: var(--xee-font-size-11px, 13.2px); }
 .xee-ai-status[data-kind="error"] { color: #b13f34; }
 .xee-ai-status[data-kind="success"] { color: #487354; }
-.xee-ai-results { display: flex; flex: 1 1 auto; flex-direction: column; gap: 9px; overflow: auto; padding: 0 12px 12px; overscroll-behavior: contain; }
+.xee-ai-results { display: flex; flex: 1 1 auto; flex-direction: column; gap: 6px; overflow: auto; padding: 7px 8px 8px; overscroll-behavior: contain; }
 .xee-ai-candidate {
-  padding: 11px 11px 9px;
+  padding: 8px 9px 7px;
   border: 1px solid #eee9e2;
-  border-radius: 11px;
+  border-radius: 10px;
   background: #fff;
+  cursor: pointer;
+  transition: border-color .15s ease, background .15s ease;
 }
-.xee-ai-candidate-text { margin: 0; color: #29252e; font-size: var(--xee-font-size-13px, 15.6px); line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
-.xee-ai-candidate-translation { margin: 6px 0 0; padding-top: 6px; border-top: 1px dashed #e8e0ee; color: #7a7284; font-size: var(--xee-font-size-12px, 14.4px); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
-.xee-ai-candidate-actions { display: flex; justify-content: flex-end; gap: 7px; margin-top: 9px; }
-.xee-ai-panel-footer { padding: 9px 14px 11px; border-top: 1px solid #eee9e2; color: #8a838c; font-size: var(--xee-font-size-10px, 12px); }
+.xee-ai-candidate:hover { border-color: #d9cdf2; background: #fcfaff; }
+.xee-ai-candidate-text { margin: 0; color: #29252e; font-size: var(--xee-font-size-13px, 15.6px); line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.xee-ai-candidate-translation { margin: 5px 0 0; padding-left: 8px; border-left: 2px solid #e3d8f5; color: #7a7284; font-size: var(--xee-font-size-12px, 14.4px); line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.xee-ai-candidate-actions { display: flex; justify-content: flex-end; margin-top: 6px; }
+.xee-ai-insert { min-height: 24px; padding: 0 10px; border-radius: 999px; font-size: var(--xee-font-size-11px, 13.2px); }
 .xee-toast {
   position: fixed !important;
   z-index: 2147483100 !important;
@@ -719,18 +715,16 @@ html[data-xee-theme="dark"] .xee-views-link .x-engagement-pill svg { color: #a0a
 html[data-xee-theme="dark"] .xee-views-link [data-xee-action-label] { color: #b0b5bb; }
 html[data-xee-theme="dark"] a.xee-views-link:not(.x-engagement-button) { color: #b0b5bb; }
 html[data-xee-theme="dark"] .xee-ai-panel { color: #eeedf2; border-color: #45434c; background: #1d1d24; }
-html[data-xee-theme="dark"] .xee-ai-panel-header,
-html[data-xee-theme="dark"] .xee-ai-panel-footer { border-color: #3a3840; }
-html[data-xee-theme="dark"] .xee-ai-subtitle,
-html[data-xee-theme="dark"] .xee-ai-status,
-html[data-xee-theme="dark"] .xee-ai-panel-footer { color: #a9a5b0; }
+html[data-xee-theme="dark"] .xee-ai-panel-header { border-color: #3a3840; }
+html[data-xee-theme="dark"] .xee-ai-status { color: #a9a5b0; }
 html[data-xee-theme="dark"] .xee-ai-candidate { border-color: #3c3943; background: #25242c; }
+html[data-xee-theme="dark"] .xee-ai-candidate:hover { border-color: #554a73; background: #2a2833; }
 html[data-xee-theme="dark"] .xee-ai-candidate-text { color: #f0edf5; }
-html[data-xee-theme="dark"] .xee-ai-candidate-translation { border-top-color: #3c3943; color: #a79fb2; }
+html[data-xee-theme="dark"] .xee-ai-candidate-translation { border-left-color: #4c4266; color: #a79fb2; }
 html[data-xee-theme="dark"] .xee-prompt-select { color: #f1eff4; border-color: #494650; background: #25242c; }
-html[data-xee-theme="dark"] .xee-button-quiet { color: #ddd7e8; border-color: #4c4758; background: #292731; }
-html[data-xee-theme="dark"] .xee-button-quiet:hover { background: #383445; }
+html[data-xee-theme="dark"] button.xee-ai-icon-button,
 html[data-xee-theme="dark"] button.xee-panel-close { color: #b7b2bf; }
+html[data-xee-theme="dark"] button.xee-ai-icon-button:hover:not(:disabled),
 html[data-xee-theme="dark"] button.xee-panel-close:hover { color: #fff; background: #33313a; }
 
 @media (max-width: 440px) {
