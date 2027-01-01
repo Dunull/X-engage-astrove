@@ -46,6 +46,8 @@
     cleanReplyDaysAgo: 3,
     cleanReplyIncludeNested: false,
     cleanReplyDailyMax: 50,
+  cleanReplyIntervalMinSec: 5,
+  cleanReplyIntervalMaxSec: 15,
     fullReplyExclude: ['non-blue', 'text-only', 'image-only', 'mutual'],
     afterReplyLikeWaitMinMs: 2000,
     afterReplyLikeWaitMaxMs: 5000,
@@ -8770,6 +8772,8 @@
       daysAgo: Number.isFinite(days) && days >= 0 ? Math.min(3650, Math.floor(days)) : 3,
       dailyMax: Number.isFinite(dailyMax) && dailyMax >= 1 ? Math.min(2000, Math.floor(dailyMax)) : 50,
       includeNested: settings.cleanReplyIncludeNested === true,
+      intervalMinSec: Number.isFinite(Number(settings.cleanReplyIntervalMinSec)) ? Math.max(0, Math.min(3600, Number(settings.cleanReplyIntervalMinSec))) : 5,
+      intervalMaxSec: Number.isFinite(Number(settings.cleanReplyIntervalMaxSec)) ? Math.max(0, Math.min(3600, Number(settings.cleanReplyIntervalMaxSec))) : 15,
     };
   }
   function ownHandleForClean() {
@@ -8805,7 +8809,7 @@
     return true;
   }
   async function processCleanReplies() {
-    const { daysAgo, dailyMax, includeNested } = cleanReplySettings();
+    const { daysAgo, dailyMax, includeNested, intervalMinSec, intervalMaxSec } = cleanReplySettings();
     const daily = cleanReplyDailyRecord();
     if (daily.count >= dailyMax) {
       bridgeSend('XEE_LOG', { line: `全自动清理回复已达每天上限 ${dailyMax} 条，停止` });
@@ -8842,7 +8846,8 @@
       cleanReplyNoProgressScrolls = 0;
       bridgeSend('XEE_LOG', { line: `已清理 ${daysAgo} 天前的回复 ${tweetId || ''}（今日 ${daily.count}/${dailyMax}）` });
       setAutomationStatusNotice('clean', `已清理 ${daily.count}/${dailyMax} 条（${daysAgo} 天前）`, 4000);
-      await wait(500);
+      const lo = Math.min(intervalMinSec, intervalMaxSec); const hi = Math.max(intervalMinSec, intervalMaxSec);
+      await wait(Math.round((lo + Math.random() * (hi - lo)) * 1000));
       return { worked: true, state: 'idle' };
     }
     // 本屏没有可清理的：向下滚动找更旧的；连续多次无进展判定清理完成。

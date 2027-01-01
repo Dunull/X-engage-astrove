@@ -56,6 +56,8 @@ const DEFAULT_SETTINGS = {
   cleanReplyDaysAgo: 3,
   cleanReplyIncludeNested: false,
   cleanReplyDailyMax: 50,
+  cleanReplyIntervalMinSec: 5,
+  cleanReplyIntervalMaxSec: 15,
   fullReplyExclude: ['non-blue', 'text-only', 'image-only', 'mutual'],
   afterReplyLikeWaitMinMs: 2000,
   afterReplyLikeWaitMaxMs: 5000,

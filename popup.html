@@ -76,6 +76,7 @@
           <label class="field"><span>清理多少天前的</span><input id="clean-reply-days-ago" type="number" min="0" max="3650" step="1"></label>
           <label class="field"><span>每天最多清理</span><input id="clean-reply-daily-max" type="number" min="1" max="2000" step="1"></label>
         </div>
+        <div class="field range-field"><span>删除间隔</span><small class="range-hint">每删一条后随机等待这么久再删下一条</small><div class="range-pair"><span class="range-input"><input id="clean-reply-interval-min" type="number" min="0" max="3600" step="any" aria-label="删除间隔下限"><span class="range-unit" aria-hidden="true">s</span></span><span class="range-wave" aria-hidden="true">~</span><span class="range-input"><input id="clean-reply-interval-max" type="number" min="0" max="3600" step="any" aria-label="删除间隔上限"><span class="range-unit" aria-hidden="true">s</span></span></div></div>
         <div class="control-row"><div><strong>评论的帖子</strong></div><label class="switch"><input id="clean-reply-include-nested" type="checkbox" aria-label="评论的帖子"><span></span></label></div>
       </div>
 
