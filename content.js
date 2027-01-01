@@ -8842,14 +8842,14 @@
       cleanReplyNoProgressScrolls = 0;
       bridgeSend('XEE_LOG', { line: `已清理 ${daysAgo} 天前的回复 ${tweetId || ''}（今日 ${daily.count}/${dailyMax}）` });
       setAutomationStatusNotice('clean', `已清理 ${daily.count}/${dailyMax} 条（${daysAgo} 天前）`, 4000);
-      await wait(1200);
+      await wait(500);
       return { worked: true, state: 'idle' };
     }
     // 本屏没有可清理的：向下滚动找更旧的；连续多次无进展判定清理完成。
     setAutomationStep('clean', 2);
     const before = window.scrollY;
-    window.scrollBy(0, Math.round(window.innerHeight * 0.9));
-    await wait(1100);
+    window.scrollBy(0, Math.round(window.innerHeight * 1.6));
+    await wait(350);
     if (Math.abs(window.scrollY - before) < 40) cleanReplyNoProgressScrolls += 1;
     else cleanReplyNoProgressScrolls = 0;
     if (cleanReplyNoProgressScrolls >= 6) {
