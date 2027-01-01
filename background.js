@@ -173,6 +173,10 @@ async function getSettings() {
     migratedFollowDefaults.aiPromptTemplates = next;
     migratedFollowDefaults.promptTemplatesV2Migrated = true;
   }
+  if (['inline-classic', 'pill-icon'].includes(sync.badgeStyle)) {
+    // 简洁文字/紧凑胶囊已移除，旧选择回落到彩色徽章。
+    migratedFollowDefaults.badgeStyle = 'pill-solid';
+  }
   if (!sync.imageOnlyExcludeMigrated) {
     // 新增「排除纯图片帖子」默认勾选：已有安装一次性补进排除列表，之后可手动取消。
     const currentExclude = Array.isArray(sync.fullReplyExclude)

@@ -1729,7 +1729,7 @@
       badge.setAttribute('role', 'status');
     }
     badge.className = 'xee-heat-badge';
-    badge.dataset.style = settings.badgeStyle || 'pill-solid';
+    badge.dataset.style = ['pill-solid','outline','solid','gradient','glass','neon','terminal','ticket','stamp','bubble','underline','blackgold','candy'].includes(settings.badgeStyle) ? settings.badgeStyle : 'pill-solid';
     badge.replaceChildren();
 
     const addMetric = (kind, text, tierClass = '') => {

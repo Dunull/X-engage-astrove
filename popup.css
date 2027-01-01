@@ -400,3 +400,7 @@ input:focus,textarea:focus,select:focus{border-color:#c9a3e8;box-shadow:0 0 0 3p
 
 .brand-link{display:flex;align-items:center;gap:11px;padding:0;border:0;background:none;cursor:pointer;text-align:left;font:inherit;color:inherit}
 .brand-link:hover .brand-copy h1{text-decoration:underline;text-underline-offset:3px}
+
+.badge-preview{display:flex;align-items:center;gap:6px;padding:8px 2px 2px}
+.badge-preview-chip{display:inline-flex;align-items:center;padding:2px 8px;font-size:12px;font-weight:700;line-height:1.5;white-space:nowrap}
+.badge-preview-average{opacity:.8}

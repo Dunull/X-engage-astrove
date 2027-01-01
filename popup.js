@@ -273,6 +273,29 @@ async function loadSettings() {
   return settings;
 }
 
+const BADGE_STYLES = ['pill-solid', 'outline', 'solid', 'gradient', 'glass', 'neon', 'terminal', 'ticket', 'stamp', 'bubble', 'underline', 'blackgold', 'candy'];
+const BADGE_PREVIEW_CSS = {
+  'pill-solid': 'background:rgba(220,38,38,.2);color:#b91c1c;border:1px solid transparent;border-radius:999px',
+  outline: 'background:transparent;color:#b91c1c;border:1.5px solid #dc2626;border-radius:999px',
+  solid: 'background:#dc2626;color:#fff;border:1px solid transparent;border-radius:999px',
+  gradient: 'background:linear-gradient(120deg,#dc2626,#8b5cf6 70%,#ec4899);color:#fff;border:1px solid transparent;border-radius:999px',
+  glass: 'background:rgba(220,38,38,.16);color:#b91c1c;border:1px solid rgba(255,255,255,.55);border-radius:999px;box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 2px 8px rgba(0,0,0,.08)',
+  neon: 'background:#14101d;color:#ff4d4d;border:1px solid #dc2626;border-radius:999px;text-shadow:0 0 6px #dc2626;box-shadow:0 0 8px rgba(220,38,38,.35)',
+  terminal: 'background:#0d1117;color:#3fb950;border:1px solid #30363d;border-radius:4px;font-family:ui-monospace,Menlo,Consolas,monospace',
+  ticket: 'background:rgba(220,38,38,.14);color:#b91c1c;border:1.5px dashed #dc2626;border-radius:6px',
+  stamp: 'background:transparent;color:#b91c1c;border:2px double #dc2626;border-radius:4px;transform:rotate(-2deg)',
+  bubble: 'background:rgba(220,38,38,.16);color:#b91c1c;border:0;border-radius:14px 14px 14px 4px;padding:4px 10px;box-shadow:0 3px 8px rgba(220,38,38,.25)',
+  underline: 'background:transparent;color:#b91c1c;border:0;border-bottom:2px dotted #dc2626;border-radius:0;padding:1px 2px',
+  blackgold: 'background:linear-gradient(145deg,#1c1a17,#000);color:#e8c766;border:1px solid #c9a227;border-radius:999px',
+  candy: 'background:repeating-linear-gradient(45deg,rgba(220,38,38,.18) 0 6px,transparent 6px 12px);color:#b91c1c;border:1px solid #dc2626;border-radius:999px',
+};
+function renderBadgePreview() {
+  const host = $('badge-preview');
+  if (!host) return;
+  const style = BADGE_PREVIEW_CSS[$('badge-style').value] || BADGE_PREVIEW_CSS['pill-solid'];
+  host.innerHTML = `<span class="badge-preview-chip" style="${style}">🔥近1.2万/h</span><span class="badge-preview-chip badge-preview-average" style="${style}">均3.4千/h</span>`;
+}
+
 function setValue(id, value) {
   const element = $(id);
   if (!element) return;
@@ -352,7 +375,8 @@ function fillForm() {
   setValue('high-reply-rate', settings.highReplyRate);
   setValue('high-retweet-rate', settings.highRetweetRate);
   setValue('high-like-rate', settings.highLikeRate);
-  setValue('badge-style', settings.badgeStyle);
+  setValue('badge-style', BADGE_STYLES.includes(settings.badgeStyle) ? settings.badgeStyle : 'pill-solid');
+  renderBadgePreview();
   updateKeyState();
   renderTemplatePicker();
   updateProviderFields();
@@ -885,3 +909,5 @@ document.addEventListener('visibilitychange', () => {
     showResult(e.message || '初始化失败', 'error');
   }
 })();
+
+$('badge-style')?.addEventListener('change', renderBadgePreview);
