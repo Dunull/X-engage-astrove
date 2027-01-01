@@ -2636,7 +2636,6 @@
       </header>
       <ul class="xee-leaderboard-list"></ul>
       <div class="xee-leaderboard-empty" role="status" hidden></div>
-      <footer class="xee-leaderboard-footer">仅统计 X 当前已加载的帖子</footer>
       <div class="xee-leaderboard-resize" role="separator" aria-orientation="horizontal" aria-label="拖动调整热榜高度" title="上下拖动调整热榜高度"></div>
     `;
     document.body.appendChild(leaderboardEl);
