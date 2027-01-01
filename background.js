@@ -46,7 +46,7 @@ const DEFAULT_SETTINGS = {
   replyPostLanguage: ['zh', 'ja'],
   aiReplyCount: 5,
   maxChars: 15,
-  uiFontScale: 1.2,
+  uiFontScale: 1,
   autoLike: true,
   autoReplyDraft: false,
   dailyLikeLimit: 100,
@@ -203,6 +203,10 @@ async function getSettings() {
   if (!sync.cleanReplyDays3Migrated) {
     if (sync.cleanReplyDaysAgo === 30) migratedFollowDefaults.cleanReplyDaysAgo = 3;
     migratedFollowDefaults.cleanReplyDays3Migrated = true;
+  }
+  if (!sync.fontScale100Migrated) {
+    if (sync.uiFontScale === 1.2) migratedFollowDefaults.uiFontScale = 1;
+    migratedFollowDefaults.fontScale100Migrated = true;
   }
   if (!sync.imageOnlyExcludeMigrated) {
     // 新增「排除纯图片帖子」默认勾选：已有安装一次性补进排除列表，之后可手动取消。

@@ -31,7 +31,7 @@ const DEFAULTS = {
   replyPostLanguage: ['zh', 'ja'],
   aiReplyCount: 5,
   maxChars: 15,
-  uiFontScale: 1.2,
+  uiFontScale: 1,
   autoLike: true,
   autoReplyDraft: false,
   dailyLikeLimit: 100,
@@ -108,7 +108,7 @@ function normalizeSelection(raw, allowed, fallback, legacyAll = fallback) {
 
 function normalizedFontScale(value = settings.uiFontScale) {
   const scale = Number(value);
-  return [1, 1.1, 1.2, 1.3, 1.4].includes(scale) ? scale : 1.2;
+  return [1, 1.1, 1.2, 1.3, 1.4].includes(scale) ? scale : 1;
 }
 
 function applyPopupFontScale(value = settings.uiFontScale) {
@@ -116,7 +116,7 @@ function applyPopupFontScale(value = settings.uiFontScale) {
   document.documentElement.style.setProperty('--xee-font-scale', String(scale));
   for (const size of POPUP_FONT_SIZES) {
     const variable = `--xee-font-size-${String(size).replace('.', '-')}px`;
-    document.documentElement.style.setProperty(variable, `${Math.round(size * scale * 10) / 10}px`);
+    document.documentElement.style.setProperty(variable, `${Math.round(size * 1.15 * scale * 10) / 10}px`);
   }
 }
 

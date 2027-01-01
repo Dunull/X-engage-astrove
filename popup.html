@@ -20,7 +20,7 @@
       <button class="tab is-active" data-tab="ai">自动回复</button>
       <button class="tab" data-tab="automation">自动关注</button>
       <button class="tab" data-tab="badges">显示设置</button>
-      <button class="tab" data-tab="overview">总览</button>
+      <button class="tab" data-tab="overview">通用</button>
     </nav>
 
 
@@ -84,28 +84,7 @@
 
 
 
-      <label class="field"><span>生成服务</span><select id="ai-provider">
-        <option value="x-grok">X 内置 Grok（登录态）</option>
-        <option value="gemini">Google Gemini</option>
-        <option value="openai">OpenAI 兼容接口</option>
-        <option value="ollama">本地 Ollama</option>
-        <option value="pollinations">Pollinations（免 Key）</option>
-        <option value="auto">自动回退（Ollama → API → Pollinations）</option>
-      </select></label>
-      <div class="field-grid">
-        <label class="field"><span>模型</span><input id="ai-model" type="text" placeholder="gemini-3.5-flash-lite"></label>
-        <label class="field"><span>候选数量</span><input id="ai-count" type="number" min="1" max="10" step="1"></label>
-        <label class="field"><span>最大字数</span><input id="ai-max-chars" type="number" min="1" max="280" step="1"></label>
-      </div>
-      <label class="field provider-openai"><span>兼容 API Base URL</span><input id="ai-base-url" type="url" placeholder="https://api.openai.com/v1"></label>
-      <div class="provider-ollama"><label class="field"><span>Ollama API URL</span><input id="ollama-url" type="url" placeholder="http://127.0.0.1:11434/api/generate"></label><label class="field"><span>Ollama 模型</span><input id="ollama-model" type="text" placeholder="qwen2.5:3b"></label></div>
-      <label class="field api-key-field"><span>API Key</span><small id="key-state">未配置，Grok、Ollama 和 Pollinations 不需要 Key</small><div class="input-with-action"><input id="ai-key" type="password" autocomplete="off" placeholder="输入新 Key 以设置或替换"><button type="button" id="clear-key" class="text-button">清除</button></div></label>
-      <label class="check-row" id="temporary-chat-field" style="display:none"><input id="temporary-chat" type="checkbox"><span>Grok 使用临时对话</span></label>
-      <label class="field"><span>系统提示词（{max} 为上方最大字数）</span><textarea id="system-prompt" rows="3" spellcheck="false"></textarea></label>
-      <label class="field"><span>回复模板</span><select id="prompt-template"></select><textarea id="prompt-text" rows="5" spellcheck="false"></textarea></label>
-      <div class="button-row ai-actions"><button class="button button-secondary" id="test-ai">测试连接</button></div>
-      <div class="test-result" id="test-result" hidden></div>
-      </div>
+
     </section>
 
     <section class="tab-panel" id="tab-automation">
@@ -152,18 +131,7 @@
         </div>
 
       </div>
-      <div class="settings-card automation-card">
-        <div class="control-row"><div><strong>随机模拟真人节奏</strong></div><label class="switch"><input id="humanize-actions" type="checkbox"><span></span></label></div>
-        <div class="field-grid range-grid">
-          <div class="field range-field"><span>连续操作次数（触发暂停）</span><small class="range-hint">自动化时用：连续做满范围内随机次数的关注/回复/点赞后，暂停一次再继续</small><div class="range-pair"><span class="range-input"><input id="human-action-min" type="number" min="1" max="50" step="1" aria-label="操作次数范围下限"><span class="range-unit" aria-hidden="true">次</span></span><span class="range-wave" aria-hidden="true">~</span><span class="range-input"><input id="human-action-max" type="number" min="1" max="50" step="1" aria-label="操作次数范围上限"><span class="range-unit" aria-hidden="true">次</span></span></div></div>
-          <div class="field range-field"><span>暂停时长</span><small class="range-hint">上面触发暂停时停多久，暂停期间不做任何操作，模拟真人间歇</small><div class="range-pair"><span class="range-input"><input id="human-pause-min" type="number" min="0.01" max="3600" step="any" aria-label="暂停范围下限"><span class="range-unit" aria-hidden="true">s</span></span><span class="range-wave" aria-hidden="true">~</span><span class="range-input"><input id="human-pause-max" type="number" min="0.01" max="3600" step="any" aria-label="暂停范围上限"><span class="range-unit" aria-hidden="true">s</span></span></div></div>
-          <div class="field range-field"><span>发呆间隔</span><small class="range-hint">自动化等待时用：每隔范围内随机时间，上下滚动页面发呆一次，不点任何按钮</small><div class="range-pair"><span class="range-input"><input id="human-idle-min" type="number" min="0.01" max="86400" step="any" aria-label="空闲范围下限"><span class="range-unit" aria-hidden="true">s</span></span><span class="range-wave" aria-hidden="true">~</span><span class="range-input"><input id="human-idle-max" type="number" min="0.01" max="86400" step="any" aria-label="空闲范围上限"><span class="range-unit" aria-hidden="true">s</span></span></div></div>
-          <div class="field range-field"><span>打开回复框</span><small class="range-hint">全自动回复进入帖子后，先等范围内随机时长，再打开回复框生成回复</small><div class="range-pair"><span class="range-input"><input id="enter-min" type="number" min="0.01" max="3600" step="any" aria-label="打开回复框范围下限"><span class="range-unit" aria-hidden="true">s</span></span><span class="range-wave" aria-hidden="true">~</span><span class="range-input"><input id="enter-max" type="number" min="0.01" max="3600" step="any" aria-label="打开回复框范围上限"><span class="range-unit" aria-hidden="true">s</span></span></div></div>
-          <div class="field range-field"><span>自动点赞等待</span><small class="range-hint">回复后自动点赞前，随机等待的时长，避免回复完立刻点赞</small><div class="range-pair"><span class="range-input"><input id="after-reply-like-min" type="number" min="0.01" max="3600" step="any" aria-label="自动点赞等待范围下限"><span class="range-unit" aria-hidden="true">s</span></span><span class="range-wave" aria-hidden="true">~</span><span class="range-input"><input id="after-reply-like-max" type="number" min="0.01" max="3600" step="any" aria-label="自动点赞等待范围上限"><span class="range-unit" aria-hidden="true">s</span></span></div></div>
-          <div class="field range-field"><span>回复点赞后等待</span><small class="range-hint">回复发送并点赞完成后，停留范围内随机时长再返回主页</small><div class="range-pair"><span class="range-input"><input id="full-reply-after-done-min" type="number" min="0.01" max="3600" step="any" aria-label="回复点赞后等待范围下限"><span class="range-unit" aria-hidden="true">s</span></span><span class="range-wave" aria-hidden="true">~</span><span class="range-input"><input id="full-reply-after-done-max" type="number" min="0.01" max="3600" step="any" aria-label="回复点赞后等待范围上限"><span class="range-unit" aria-hidden="true">s</span></span></div></div>
-          <div class="field range-field"><span>关注冷却</span><small class="range-hint">触发平台关注限流后，自动关注暂停的时长；双开时冷却期间改为全自动回复</small><div class="range-pair"><span class="range-input"><input id="follow-cooldown-min" type="number" min="1" max="3600" step="any" placeholder="120" aria-label="关注冷却范围下限"><span class="range-unit" aria-hidden="true">s</span></span><span class="range-wave" aria-hidden="true">~</span><span class="range-input"><input id="follow-cooldown-max" type="number" min="1" max="3600" step="any" placeholder="120" aria-label="关注冷却范围上限"><span class="range-unit" aria-hidden="true">s</span></span></div></div>
-        </div>
-      </div>
+
       <div class="test-result page-automation-feedback" hidden></div>
 
 
@@ -246,6 +214,42 @@
         <section class="logs-panel" id="logs-panel" hidden><div class="logs-title"><strong>运行日志</strong><button id="close-logs" class="text-button" type="button">收起</button></div><pre id="logs-content">暂无日志</pre></section>
       </section>
     
+      <div class="settings-card automation-card">
+        <span class="card-title">AI 生成设置</span>
+      <label class="field"><span>生成服务</span><select id="ai-provider">
+        <option value="x-grok">X 内置 Grok（登录态）</option>
+        <option value="gemini">Google Gemini</option>
+        <option value="openai">OpenAI 兼容接口</option>
+        <option value="ollama">本地 Ollama</option>
+        <option value="pollinations">Pollinations（免 Key）</option>
+        <option value="auto">自动回退（Ollama → API → Pollinations）</option>
+      </select></label>
+      <div class="field-grid">
+        <label class="field"><span>模型</span><input id="ai-model" type="text" placeholder="gemini-3.5-flash-lite"></label>
+        <label class="field"><span>候选数量</span><input id="ai-count" type="number" min="1" max="10" step="1"></label>
+        <label class="field"><span>最大字数</span><input id="ai-max-chars" type="number" min="1" max="280" step="1"></label>
+      </div>
+      <label class="field provider-openai"><span>兼容 API Base URL</span><input id="ai-base-url" type="url" placeholder="https://api.openai.com/v1"></label>
+      <div class="provider-ollama"><label class="field"><span>Ollama API URL</span><input id="ollama-url" type="url" placeholder="http://127.0.0.1:11434/api/generate"></label><label class="field"><span>Ollama 模型</span><input id="ollama-model" type="text" placeholder="qwen2.5:3b"></label></div>
+      <label class="field api-key-field"><span>API Key</span><small id="key-state">未配置，Grok、Ollama 和 Pollinations 不需要 Key</small><div class="input-with-action"><input id="ai-key" type="password" autocomplete="off" placeholder="输入新 Key 以设置或替换"><button type="button" id="clear-key" class="text-button">清除</button></div></label>
+      <label class="check-row" id="temporary-chat-field" style="display:none"><input id="temporary-chat" type="checkbox"><span>Grok 使用临时对话</span></label>
+      <label class="field"><span>系统提示词（{max} 为上方最大字数）</span><textarea id="system-prompt" rows="3" spellcheck="false"></textarea></label>
+      <label class="field"><span>回复模板</span><select id="prompt-template"></select><textarea id="prompt-text" rows="5" spellcheck="false"></textarea></label>
+      <div class="button-row ai-actions"><button class="button button-secondary" id="test-ai">测试连接</button></div>
+      <div class="test-result" id="test-result" hidden></div>
+      </div>
+      <div class="settings-card automation-card">
+        <div class="control-row"><div><strong>随机模拟真人节奏</strong></div><label class="switch"><input id="humanize-actions" type="checkbox"><span></span></label></div>
+        <div class="field-grid range-grid">
+          <div class="field range-field"><span>连续操作次数（触发暂停）</span><small class="range-hint">自动化时用：连续做满范围内随机次数的关注/回复/点赞后，暂停一次再继续</small><div class="range-pair"><span class="range-input"><input id="human-action-min" type="number" min="1" max="50" step="1" aria-label="操作次数范围下限"><span class="range-unit" aria-hidden="true">次</span></span><span class="range-wave" aria-hidden="true">~</span><span class="range-input"><input id="human-action-max" type="number" min="1" max="50" step="1" aria-label="操作次数范围上限"><span class="range-unit" aria-hidden="true">次</span></span></div></div>
+          <div class="field range-field"><span>暂停时长</span><small class="range-hint">上面触发暂停时停多久，暂停期间不做任何操作，模拟真人间歇</small><div class="range-pair"><span class="range-input"><input id="human-pause-min" type="number" min="0.01" max="3600" step="any" aria-label="暂停范围下限"><span class="range-unit" aria-hidden="true">s</span></span><span class="range-wave" aria-hidden="true">~</span><span class="range-input"><input id="human-pause-max" type="number" min="0.01" max="3600" step="any" aria-label="暂停范围上限"><span class="range-unit" aria-hidden="true">s</span></span></div></div>
+          <div class="field range-field"><span>发呆间隔</span><small class="range-hint">自动化等待时用：每隔范围内随机时间，上下滚动页面发呆一次，不点任何按钮</small><div class="range-pair"><span class="range-input"><input id="human-idle-min" type="number" min="0.01" max="86400" step="any" aria-label="空闲范围下限"><span class="range-unit" aria-hidden="true">s</span></span><span class="range-wave" aria-hidden="true">~</span><span class="range-input"><input id="human-idle-max" type="number" min="0.01" max="86400" step="any" aria-label="空闲范围上限"><span class="range-unit" aria-hidden="true">s</span></span></div></div>
+          <div class="field range-field"><span>打开回复框</span><small class="range-hint">全自动回复进入帖子后，先等范围内随机时长，再打开回复框生成回复</small><div class="range-pair"><span class="range-input"><input id="enter-min" type="number" min="0.01" max="3600" step="any" aria-label="打开回复框范围下限"><span class="range-unit" aria-hidden="true">s</span></span><span class="range-wave" aria-hidden="true">~</span><span class="range-input"><input id="enter-max" type="number" min="0.01" max="3600" step="any" aria-label="打开回复框范围上限"><span class="range-unit" aria-hidden="true">s</span></span></div></div>
+          <div class="field range-field"><span>自动点赞等待</span><small class="range-hint">回复后自动点赞前，随机等待的时长，避免回复完立刻点赞</small><div class="range-pair"><span class="range-input"><input id="after-reply-like-min" type="number" min="0.01" max="3600" step="any" aria-label="自动点赞等待范围下限"><span class="range-unit" aria-hidden="true">s</span></span><span class="range-wave" aria-hidden="true">~</span><span class="range-input"><input id="after-reply-like-max" type="number" min="0.01" max="3600" step="any" aria-label="自动点赞等待范围上限"><span class="range-unit" aria-hidden="true">s</span></span></div></div>
+          <div class="field range-field"><span>回复点赞后等待</span><small class="range-hint">回复发送并点赞完成后，停留范围内随机时长再返回主页</small><div class="range-pair"><span class="range-input"><input id="full-reply-after-done-min" type="number" min="0.01" max="3600" step="any" aria-label="回复点赞后等待范围下限"><span class="range-unit" aria-hidden="true">s</span></span><span class="range-wave" aria-hidden="true">~</span><span class="range-input"><input id="full-reply-after-done-max" type="number" min="0.01" max="3600" step="any" aria-label="回复点赞后等待范围上限"><span class="range-unit" aria-hidden="true">s</span></span></div></div>
+          <div class="field range-field"><span>关注冷却</span><small class="range-hint">触发平台关注限流后，自动关注暂停的时长；双开时冷却期间改为全自动回复</small><div class="range-pair"><span class="range-input"><input id="follow-cooldown-min" type="number" min="1" max="3600" step="any" placeholder="120" aria-label="关注冷却范围下限"><span class="range-unit" aria-hidden="true">s</span></span><span class="range-wave" aria-hidden="true">~</span><span class="range-input"><input id="follow-cooldown-max" type="number" min="1" max="3600" step="any" placeholder="120" aria-label="关注冷却范围上限"><span class="range-unit" aria-hidden="true">s</span></span></div></div>
+        </div>
+      </div>
     </section>
 
     <footer class="app-footer"><span>X-Engaga-Astrove <b>v1.2.1</b></span><span class="settings-save-state" id="settings-save-state" role="status" aria-live="polite">设置已自动保存</span></footer>
