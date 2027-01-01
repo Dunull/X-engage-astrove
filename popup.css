@@ -383,3 +383,15 @@ input:focus,textarea:focus,select:focus{border-color:#c9a3e8;box-shadow:0 0 0 3p
 :root[data-theme="dark"] .reply-language-options label:has(input:checked){border-color:#f0a8c8;color:#fff;background:linear-gradient(120deg,#e56aa8,#8f5fe0);box-shadow:0 3px 12px rgba(229,106,168,.5),inset 0 0 0 1.5px rgba(255,255,255,.6)}
 :root[data-theme="dark"] .switch span{background:#453656}
 :root[data-theme="dark"] .header-status{border-color:#453656;background:rgba(40,32,49,.8)}
+
+/* 随机真人节奏范围输入：下限 ~ 上限，单位符号固定在输入框内不可编辑 */
+.range-grid{grid-template-columns:1fr 1fr;gap:6px 10px}
+.range-field{margin:5px 0}
+.range-pair{display:flex;align-items:center;gap:5px;min-width:0}
+.range-input{position:relative;flex:1;min-width:0}
+.range-input input{width:100%;padding-right:22px}
+.range-unit{position:absolute;right:8px;top:50%;transform:translateY(-50%);color:#a79cae;font-size:var(--xee-font-size-10px,12px);font-weight:650;pointer-events:none;user-select:none}
+.range-wave{color:#a79cae;font-weight:700;user-select:none}
+:root[data-theme="dark"] .range-unit,:root[data-theme="dark"] .range-wave{color:#8d7fa0}
+.range-input input{appearance:textfield;-moz-appearance:textfield}
+.range-input input::-webkit-outer-spin-button,.range-input input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}

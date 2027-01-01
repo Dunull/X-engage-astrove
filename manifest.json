@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "X-Engaga-Astrove",
   "short_name": "Astrove",
-  "version": "1.1.0",
+  "version": "1.2",
   "description": "X 热度徽章与本页帖子流速榜 + 回复框 AI 生成 + 可选回复时点赞、自动草稿、关注与批量回关/取关。支持 Chrome / Edge / Firefox（含 Firefox Android）。",
   "default_locale": "zh_CN",
   "minimum_chrome_version": "121",
