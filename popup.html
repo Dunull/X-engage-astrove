@@ -17,42 +17,153 @@
     </header>
 
     <nav class="tabs" aria-label="设置分类">
-      <button class="tab is-active" data-tab="overview">概况</button>
-      <button class="tab" data-tab="ai">AI 设置</button>
-      <button class="tab" data-tab="automation">自动化</button>
-      <button class="tab" data-tab="badges">显示设置</button>
+      <button class="tab is-active" data-tab="ai">自动回复</button>
+      <button class="tab" data-tab="automation">自动关注</button>
+      <button class="tab" data-tab="overview">总览</button>
     </nav>
 
-    <section class="tab-panel is-active" id="tab-overview">
-      <div class="section-heading"><div><h2>概况</h2></div></div>
-      <div class="stat-grid">
-        <article class="stat-card"><span class="stat-icon violet">✦</span><div><small>今日回复 / 草稿</small><strong id="reply-count">0 / 0</strong></div></article>
-        <article class="stat-card"><span class="stat-icon orange">♥</span><div><small>今日点赞</small><strong id="like-count">0</strong></div></article>
-        <article class="stat-card"><span class="stat-icon violet">↗</span><div><small>今日关注</small><strong id="follow-count">0</strong></div></article>
+
+
+
+
+
+
+    <section class="tab-panel is-active" id="tab-ai">
+      <div class="section-heading"><div><h2>自动回复</h2></div><span class="pill-tag">自动保存</span></div>
+      <section class="settings-card overview-automation-card" aria-label="全自动操作">
+        <div class="control-row">
+          <div><strong>全自动回复</strong></div>
+          <button class="button button-secondary page-automation-toggle" id="auto-reply-full" type="button" aria-label="当前标签页全自动回复" aria-pressed="false" disabled>启用</button>
+        </div>
+        <div class="control-row">
+          <div><strong>全自动清理回复</strong></div>
+          <button class="button button-secondary page-automation-toggle" id="clean-replies-full" type="button" aria-label="当前标签页全自动清理回复" aria-pressed="false" disabled>启用</button>
+        </div>
+      </section>
+      <div class="test-result page-automation-feedback" hidden></div>
+      <div class="settings-card automation-card">
+        <span class="card-title">回复与草稿</span>
+        <div class="control-row"><div><strong>全自动回复后自动点赞</strong></div><label class="switch"><input id="auto-like" type="checkbox" aria-label="全自动回复后自动点赞"><span></span></label></div>
+        <div class="control-row"><div><strong>自动生成回复草稿</strong></div><label class="switch"><input id="auto-draft" type="checkbox"><span></span></label></div>
+        <label class="field"><span>回复的语言</span><select id="reply-language-mode"><option value="auto">自动</option><option value="en">英文</option><option value="zh">中文</option><option value="ja">日语</option></select></label>
+        <div class="field"><span>回复帖子的语言</span><div class="reply-language-options" role="group" aria-label="回复帖子的语言">
+          <label><input id="reply-post-language-auto" type="checkbox" value="auto"><span>自动</span></label>
+          <label><input id="reply-post-language-en" type="checkbox" value="en"><span>英文</span></label>
+          <label><input id="reply-post-language-zh" type="checkbox" value="zh"><span>中文</span></label>
+          <label><input id="reply-post-language-ja" type="checkbox" value="ja"><span>日文</span></label>
+          <label><input id="reply-post-language-other" type="checkbox" value="other"><span>其他</span></label>
+        </div></div>
       </div>
+      <div class="settings-card automation-card">
+        <span class="card-title">上限与名单</span>        <div class="field-grid three-fields">
+          <label class="field"><span>自动点赞上限</span><input id="daily-like-limit" type="number" min="1" max="2000" step="1"></label>
+          <label class="field"><span>自动回复上限</span><input id="daily-reply-limit" type="number" min="1" max="2000" step="1"></label>
+          <label class="field"><span>全自动回复每次</span><input id="full-reply-per-run-limit" type="number" min="1" max="2000" step="1"></label>
+          <label class="field"><span>每分钟最多回复</span><input id="full-reply-max-per-minute" type="number" min="1" max="60" step="1"></label>
+          <label class="field"><span>自己的 X 用户名</span><input id="own-handles" type="text" placeholder="astrovelab, other"></label>
+          <label class="field blocked-user-field"><span>屏蔽用户 ID / @用户名</span><textarea id="blocked-user-ids" rows="3" spellcheck="false" placeholder="1234567890, @username"></textarea></label>
+        </div>
+        <div class="field reply-exclude-field"><span>全自动回复排除条件</span><div class="reply-language-options reply-exclude-options" role="group" aria-label="全自动回复排除条件">
+          <label><input id="full-reply-exclude-blue" type="checkbox" value="non-blue"><span>排除非蓝 V 作者</span></label>
+          <label><input id="full-reply-exclude-text-only" type="checkbox" value="text-only"><span>排除纯文字帖子</span></label>
+          <label><input id="full-reply-exclude-image-only" type="checkbox" value="image-only"><span>排除纯图片帖子</span></label>
+          <label><input id="full-reply-exclude-mutual" type="checkbox" value="mutual"><span>排除求互关话题</span></label>
+        </div></div>
+      </div>
+      <div class="settings-card automation-card">
+        <span class="card-title">全自动清理回复</span>
+        <div class="field-grid three-fields">
+          <label class="field"><span>清理多少天前的</span><input id="clean-reply-days-ago" type="number" min="0" max="3650" step="1"></label>
+          <label class="field"><span>每天最多清理</span><input id="clean-reply-daily-max" type="number" min="1" max="2000" step="1"></label>
+        </div>
+        <div class="control-row"><div><strong>清理回复他人评论的帖子</strong><small class="range-hint">关：只清理直接回复原帖的；开：连回复评论的嵌套回复一起清理</small></div><label class="switch"><input id="clean-reply-include-nested" type="checkbox" aria-label="清理回复他人评论的帖子"><span></span></label></div>
+      </div>
+      <div class="settings-card automation-card">
+        <span class="card-title">AI 生成设置</span>
+      <label class="field"><span>生成服务</span><select id="ai-provider">
+        <option value="x-grok">X 内置 Grok（登录态）</option>
+        <option value="gemini">Google Gemini</option>
+        <option value="openai">OpenAI 兼容接口</option>
+        <option value="ollama">本地 Ollama</option>
+        <option value="pollinations">Pollinations（免 Key）</option>
+        <option value="auto">自动回退（Ollama → API → Pollinations）</option>
+      </select></label>
+      <div class="field-grid">
+        <label class="field"><span>模型</span><input id="ai-model" type="text" placeholder="gemini-3.5-flash-lite"></label>
+        <label class="field"><span>候选数量</span><input id="ai-count" type="number" min="1" max="10" step="1"></label>
+        <label class="field"><span>最大字数</span><input id="ai-max-chars" type="number" min="1" max="280" step="1"></label>
+      </div>
+      <label class="field provider-openai"><span>兼容 API Base URL</span><input id="ai-base-url" type="url" placeholder="https://api.openai.com/v1"></label>
+      <div class="provider-ollama"><label class="field"><span>Ollama API URL</span><input id="ollama-url" type="url" placeholder="http://127.0.0.1:11434/api/generate"></label><label class="field"><span>Ollama 模型</span><input id="ollama-model" type="text" placeholder="qwen2.5:3b"></label></div>
+      <label class="field api-key-field"><span>API Key</span><small id="key-state">未配置，Grok、Ollama 和 Pollinations 不需要 Key</small><div class="input-with-action"><input id="ai-key" type="password" autocomplete="off" placeholder="输入新 Key 以设置或替换"><button type="button" id="clear-key" class="text-button">清除</button></div></label>
+      <label class="check-row" id="temporary-chat-field" style="display:none"><input id="temporary-chat" type="checkbox"><span>Grok 使用临时对话</span></label>
+      <label class="field"><span>系统提示词（{max} 为上方最大字数）</span><textarea id="system-prompt" rows="3" spellcheck="false"></textarea></label>
+      <label class="field"><span>回复模板</span><select id="prompt-template"></select><textarea id="prompt-text" rows="5" spellcheck="false"></textarea></label>
+      <div class="button-row ai-actions"><button class="button button-secondary" id="test-ai">测试连接</button></div>
+      <div class="test-result" id="test-result" hidden></div>
+      </div>
+    </section>
+
+    <section class="tab-panel" id="tab-automation">
+      <div class="section-heading"><div><h2>自动关注</h2></div></div>
+
+
       <section class="settings-card overview-automation-card" aria-label="全自动操作">
         <div class="control-row">
           <div><strong>全自动关注</strong></div>
           <button class="button button-secondary page-automation-toggle" id="auto-follow-full" type="button" aria-label="当前标签页全自动关注" aria-pressed="false" disabled>启用</button>
         </div>
         <div class="control-row">
-          <div><strong>全自动回复</strong></div>
-          <button class="button button-secondary page-automation-toggle" id="auto-reply-full" type="button" aria-label="当前标签页全自动回复" aria-pressed="false" disabled>启用</button>
-        </div>
-        <div class="control-row">
           <div><strong>一键取关非蓝 V</strong></div>
           <button class="button button-secondary page-automation-toggle" id="unfollow-non-blue" type="button" aria-label="当前标签页一键取关非蓝 V" aria-pressed="false" disabled>启用</button>
-        </div>
-        <div class="control-row">
-          <div><strong>全自动清理回复</strong></div>
-          <button class="button button-secondary page-automation-toggle" id="clean-replies-full" type="button" aria-label="当前标签页全自动清理回复" aria-pressed="false" disabled>启用</button>
         </div>
         <div class="control-row">
           <div><strong>一键回关蓝 V 粉丝</strong></div>
           <button class="button button-secondary page-automation-toggle" id="follow-blue-followers" type="button" aria-label="当前标签页一键回关蓝 V 粉丝" aria-pressed="false" disabled>启用</button>
         </div>
       </section>
-      <div class="test-result" id="overview-feedback" hidden></div>
+      <div class="test-result page-automation-feedback" hidden></div>
+      <div class="settings-card automation-card">
+        <div class="control-row"><div><strong>随机模拟真人节奏</strong></div><label class="switch"><input id="humanize-actions" type="checkbox"><span></span></label></div>
+        <div class="field-grid range-grid">
+          <div class="field range-field"><span>操作次数</span><small class="range-hint">每完成范围内随机次数的关注/回复/点赞等操作，就暂停一次，模拟真人间歇</small><div class="range-pair"><span class="range-input"><input id="human-action-min" type="number" min="1" max="50" step="1" aria-label="操作次数范围下限"><span class="range-unit" aria-hidden="true">次</span></span><span class="range-wave" aria-hidden="true">~</span><span class="range-input"><input id="human-action-max" type="number" min="1" max="50" step="1" aria-label="操作次数范围上限"><span class="range-unit" aria-hidden="true">次</span></span></div></div>
+          <div class="field range-field"><span>暂停</span><small class="range-hint">每次暂停时随机停留的时长，暂停期间不做任何操作</small><div class="range-pair"><span class="range-input"><input id="human-pause-min" type="number" min="0.01" max="3600" step="any" aria-label="暂停范围下限"><span class="range-unit" aria-hidden="true">s</span></span><span class="range-wave" aria-hidden="true">~</span><span class="range-input"><input id="human-pause-max" type="number" min="0.01" max="3600" step="any" aria-label="暂停范围上限"><span class="range-unit" aria-hidden="true">s</span></span></div></div>
+          <div class="field range-field"><span>空闲</span><small class="range-hint">每隔范围内随机时间，模拟一次上下滚动页面发呆，不点任何按钮</small><div class="range-pair"><span class="range-input"><input id="human-idle-min" type="number" min="0.01" max="86400" step="any" aria-label="空闲范围下限"><span class="range-unit" aria-hidden="true">s</span></span><span class="range-wave" aria-hidden="true">~</span><span class="range-input"><input id="human-idle-max" type="number" min="0.01" max="86400" step="any" aria-label="空闲范围上限"><span class="range-unit" aria-hidden="true">s</span></span></div></div>
+          <div class="field range-field"><span>打开回复框</span><small class="range-hint">全自动回复进入帖子后，先等范围内随机时长，再打开回复框生成回复</small><div class="range-pair"><span class="range-input"><input id="enter-min" type="number" min="0.01" max="3600" step="any" aria-label="打开回复框范围下限"><span class="range-unit" aria-hidden="true">s</span></span><span class="range-wave" aria-hidden="true">~</span><span class="range-input"><input id="enter-max" type="number" min="0.01" max="3600" step="any" aria-label="打开回复框范围上限"><span class="range-unit" aria-hidden="true">s</span></span></div></div>
+          <div class="field range-field"><span>自动点赞等待</span><small class="range-hint">回复后自动点赞前，随机等待的时长，避免回复完立刻点赞</small><div class="range-pair"><span class="range-input"><input id="after-reply-like-min" type="number" min="0.01" max="3600" step="any" aria-label="自动点赞等待范围下限"><span class="range-unit" aria-hidden="true">s</span></span><span class="range-wave" aria-hidden="true">~</span><span class="range-input"><input id="after-reply-like-max" type="number" min="0.01" max="3600" step="any" aria-label="自动点赞等待范围上限"><span class="range-unit" aria-hidden="true">s</span></span></div></div>
+          <div class="field range-field"><span>回复点赞后等待</span><small class="range-hint">回复发送并点赞完成后，停留范围内随机时长再返回主页</small><div class="range-pair"><span class="range-input"><input id="full-reply-after-done-min" type="number" min="0.01" max="3600" step="any" aria-label="回复点赞后等待范围下限"><span class="range-unit" aria-hidden="true">s</span></span><span class="range-wave" aria-hidden="true">~</span><span class="range-input"><input id="full-reply-after-done-max" type="number" min="0.01" max="3600" step="any" aria-label="回复点赞后等待范围上限"><span class="range-unit" aria-hidden="true">s</span></span></div></div>
+          <div class="field range-field"><span>关注冷却</span><small class="range-hint">触发平台关注限流后，自动关注暂停的时长；双开时冷却期间改为全自动回复</small><div class="range-pair"><span class="range-input"><input id="follow-cooldown-min" type="number" min="1" max="3600" step="any" placeholder="120" aria-label="关注冷却范围下限"><span class="range-unit" aria-hidden="true">s</span></span><span class="range-wave" aria-hidden="true">~</span><span class="range-input"><input id="follow-cooldown-max" type="number" min="1" max="3600" step="any" placeholder="120" aria-label="关注冷却范围上限"><span class="range-unit" aria-hidden="true">s</span></span></div></div>
+        </div>
+      </div>
+      <div class="settings-card automation-card">
+        <div class="control-row"><div><strong>自动关注</strong></div><label class="switch"><input id="auto-follow" type="checkbox" aria-label="自动关注"><span></span></label></div>
+        <div class="field"><span>博主地区</span><div class="reply-language-options" role="group" aria-label="博主地区">
+          <label><input id="follow-region-zh" type="checkbox" value="zh"><span>中文</span></label>
+          <label><input id="follow-region-ja" type="checkbox" value="ja"><span>日文</span></label>
+          <label><input id="follow-region-en" type="checkbox" value="en"><span>英文</span></label>
+        </div></div>
+        <div class="field-grid follow-fields">
+          <label class="field"><span title="粉丝数上限（不含）">粉丝数上限</span><input id="follow-max-followers" type="number" min="1" max="1000000" step="1" placeholder="3500"></label>
+          <label class="field"><span title="关注数上限（含）">关注数上限</span><input id="follow-max-following" type="number" min="1" max="1000000" step="1" placeholder="3500"></label>
+          <label class="field"><span title="关注数至少达到粉丝数的比例">关注/粉丝≥（%）</span><input id="follow-min-ratio" type="number" min="0" max="1000" step="1" placeholder="85"></label>
+          <label class="field"><span title="关注间隔（秒）">关注间隔（秒）</span><input id="follow-interval" type="number" min="0.01" max="3600" step="any" placeholder="0.25"></label>
+          <label class="field"><span>每次最多取关</span><input id="unfollow-max-per-run" type="number" min="1" max="5000" step="1" placeholder="50"></label>
+        </div>
+        
+        <div class="follow-cooldown" id="follow-cooldown" role="status" aria-live="polite" hidden>未触发关注冷却</div>
+      </div>
+
+          <div class="test-result" id="automation-feedback" hidden></div>
+    </section>
+
+    <section class="tab-panel" id="tab-overview">
+      <div class="section-heading"><div><h2>总览</h2></div></div>
+      <div class="stat-grid">
+        <article class="stat-card"><span class="stat-icon violet">✦</span><div><small>今日回复 / 草稿</small><strong id="reply-count">0 / 0</strong></div></article>
+        <article class="stat-card"><span class="stat-icon orange">♥</span><div><small>今日点赞</small><strong id="like-count">0</strong></div></article>
+        <article class="stat-card"><span class="stat-icon violet">↗</span><div><small>今日关注</small><strong id="follow-count">0</strong></div></article>
+      </div>
+
       <section class="overview-status-card" aria-label="自动化状态">
         <span class="card-title">功能状态</span>
         <div class="overview-status-list">
@@ -88,108 +199,7 @@
         </section>
         <section class="logs-panel" id="logs-panel" hidden><div class="logs-title"><strong>运行日志</strong><button id="close-logs" class="text-button" type="button">收起</button></div><pre id="logs-content">暂无日志</pre></section>
       </section>
-    </section>
-
-    <section class="tab-panel" id="tab-ai">
-      <div class="section-heading"><div><h2>AI 回复</h2></div><span class="pill-tag">自动保存</span></div>
-      <label class="field"><span>生成服务</span><select id="ai-provider">
-        <option value="x-grok">X 内置 Grok（登录态）</option>
-        <option value="gemini">Google Gemini</option>
-        <option value="openai">OpenAI 兼容接口</option>
-        <option value="ollama">本地 Ollama</option>
-        <option value="pollinations">Pollinations（免 Key）</option>
-        <option value="auto">自动回退（Ollama → API → Pollinations）</option>
-      </select></label>
-      <div class="field-grid">
-        <label class="field"><span>模型</span><input id="ai-model" type="text" placeholder="gemini-3.5-flash-lite"></label>
-        <label class="field"><span>候选数量</span><input id="ai-count" type="number" min="1" max="10" step="1"></label>
-        <label class="field"><span>最大字数</span><input id="ai-max-chars" type="number" min="1" max="280" step="1"></label>
-      </div>
-      <label class="field provider-openai"><span>兼容 API Base URL</span><input id="ai-base-url" type="url" placeholder="https://api.openai.com/v1"></label>
-      <div class="provider-ollama"><label class="field"><span>Ollama API URL</span><input id="ollama-url" type="url" placeholder="http://127.0.0.1:11434/api/generate"></label><label class="field"><span>Ollama 模型</span><input id="ollama-model" type="text" placeholder="qwen2.5:3b"></label></div>
-      <label class="field api-key-field"><span>API Key</span><small id="key-state">未配置，Grok、Ollama 和 Pollinations 不需要 Key</small><div class="input-with-action"><input id="ai-key" type="password" autocomplete="off" placeholder="输入新 Key 以设置或替换"><button type="button" id="clear-key" class="text-button">清除</button></div></label>
-      <label class="check-row" id="temporary-chat-field" style="display:none"><input id="temporary-chat" type="checkbox"><span>Grok 使用临时对话</span></label>
-      <label class="field"><span>系统提示词（{max} 为上方最大字数）</span><textarea id="system-prompt" rows="3" spellcheck="false"></textarea></label>
-      <label class="field"><span>回复模板</span><select id="prompt-template"></select><textarea id="prompt-text" rows="5" spellcheck="false"></textarea></label>
-      <div class="button-row ai-actions"><button class="button button-secondary" id="test-ai">测试连接</button></div>
-      <div class="test-result" id="test-result" hidden></div>
-    </section>
-
-    <section class="tab-panel" id="tab-automation">
-      <div class="section-heading"><div><h2>自动化</h2></div></div>
-      <div class="settings-card automation-card">
-        <span class="card-title">回复与草稿</span>
-        <div class="control-row"><div><strong>全自动回复后自动点赞</strong></div><label class="switch"><input id="auto-like" type="checkbox" aria-label="全自动回复后自动点赞"><span></span></label></div>
-        <div class="control-row"><div><strong>自动生成回复草稿</strong></div><label class="switch"><input id="auto-draft" type="checkbox"><span></span></label></div>
-        <label class="field"><span>回复的语言</span><select id="reply-language-mode"><option value="auto">自动</option><option value="en">英文</option><option value="zh">中文</option><option value="ja">日语</option></select></label>
-        <div class="field"><span>回复帖子的语言</span><div class="reply-language-options" role="group" aria-label="回复帖子的语言">
-          <label><input id="reply-post-language-auto" type="checkbox" value="auto"><span>自动</span></label>
-          <label><input id="reply-post-language-en" type="checkbox" value="en"><span>英文</span></label>
-          <label><input id="reply-post-language-zh" type="checkbox" value="zh"><span>中文</span></label>
-          <label><input id="reply-post-language-ja" type="checkbox" value="ja"><span>日文</span></label>
-          <label><input id="reply-post-language-other" type="checkbox" value="other"><span>其他</span></label>
-        </div></div>
-      </div>
-      <div class="settings-card automation-card">
-        <span class="card-title">上限与名单</span>
-        <div class="field-grid three-fields">
-          <label class="field"><span>自动点赞上限</span><input id="daily-like-limit" type="number" min="1" max="2000" step="1"></label>
-          <label class="field"><span>自动回复上限</span><input id="daily-reply-limit" type="number" min="1" max="2000" step="1"></label>
-          <label class="field"><span>全自动回复每次</span><input id="full-reply-per-run-limit" type="number" min="1" max="2000" step="1"></label>
-          <label class="field"><span>每分钟最多回复</span><input id="full-reply-max-per-minute" type="number" min="1" max="60" step="1"></label>
-          <label class="field"><span>每次最多取关</span><input id="unfollow-max-per-run" type="number" min="1" max="5000" step="1" placeholder="50"></label>
-          <label class="field"><span>自己的 X 用户名</span><input id="own-handles" type="text" placeholder="astrovelab, other"></label>
-          <label class="field blocked-user-field"><span>屏蔽用户 ID / @用户名</span><textarea id="blocked-user-ids" rows="3" spellcheck="false" placeholder="1234567890, @username"></textarea></label>
-        </div>
-        <div class="field reply-exclude-field"><span>全自动回复排除条件</span><div class="reply-language-options reply-exclude-options" role="group" aria-label="全自动回复排除条件">
-          <label><input id="full-reply-exclude-blue" type="checkbox" value="non-blue"><span>排除非蓝 V 作者</span></label>
-          <label><input id="full-reply-exclude-text-only" type="checkbox" value="text-only"><span>排除纯文字帖子</span></label>
-          <label><input id="full-reply-exclude-image-only" type="checkbox" value="image-only"><span>排除纯图片帖子</span></label>
-          <label><input id="full-reply-exclude-mutual" type="checkbox" value="mutual"><span>排除求互关话题</span></label>
-        </div></div>
-      </div>
-      <div class="settings-card automation-card">
-        <div class="control-row"><div><strong>随机模拟真人节奏</strong></div><label class="switch"><input id="humanize-actions" type="checkbox"><span></span></label></div>
-        <div class="field-grid range-grid">
-          <div class="field range-field"><span>操作次数</span><small class="range-hint">每完成范围内随机次数的关注/回复/点赞等操作，就暂停一次，模拟真人间歇</small><div class="range-pair"><span class="range-input"><input id="human-action-min" type="number" min="1" max="50" step="1" aria-label="操作次数范围下限"><span class="range-unit" aria-hidden="true">次</span></span><span class="range-wave" aria-hidden="true">~</span><span class="range-input"><input id="human-action-max" type="number" min="1" max="50" step="1" aria-label="操作次数范围上限"><span class="range-unit" aria-hidden="true">次</span></span></div></div>
-          <div class="field range-field"><span>暂停</span><small class="range-hint">每次暂停时随机停留的时长，暂停期间不做任何操作</small><div class="range-pair"><span class="range-input"><input id="human-pause-min" type="number" min="0.01" max="3600" step="any" aria-label="暂停范围下限"><span class="range-unit" aria-hidden="true">s</span></span><span class="range-wave" aria-hidden="true">~</span><span class="range-input"><input id="human-pause-max" type="number" min="0.01" max="3600" step="any" aria-label="暂停范围上限"><span class="range-unit" aria-hidden="true">s</span></span></div></div>
-          <div class="field range-field"><span>空闲</span><small class="range-hint">每隔范围内随机时间，模拟一次上下滚动页面发呆，不点任何按钮</small><div class="range-pair"><span class="range-input"><input id="human-idle-min" type="number" min="0.01" max="86400" step="any" aria-label="空闲范围下限"><span class="range-unit" aria-hidden="true">s</span></span><span class="range-wave" aria-hidden="true">~</span><span class="range-input"><input id="human-idle-max" type="number" min="0.01" max="86400" step="any" aria-label="空闲范围上限"><span class="range-unit" aria-hidden="true">s</span></span></div></div>
-          <div class="field range-field"><span>打开回复框</span><small class="range-hint">全自动回复进入帖子后，先等范围内随机时长，再打开回复框生成回复</small><div class="range-pair"><span class="range-input"><input id="enter-min" type="number" min="0.01" max="3600" step="any" aria-label="打开回复框范围下限"><span class="range-unit" aria-hidden="true">s</span></span><span class="range-wave" aria-hidden="true">~</span><span class="range-input"><input id="enter-max" type="number" min="0.01" max="3600" step="any" aria-label="打开回复框范围上限"><span class="range-unit" aria-hidden="true">s</span></span></div></div>
-          <div class="field range-field"><span>自动点赞等待</span><small class="range-hint">回复后自动点赞前，随机等待的时长，避免回复完立刻点赞</small><div class="range-pair"><span class="range-input"><input id="after-reply-like-min" type="number" min="0.01" max="3600" step="any" aria-label="自动点赞等待范围下限"><span class="range-unit" aria-hidden="true">s</span></span><span class="range-wave" aria-hidden="true">~</span><span class="range-input"><input id="after-reply-like-max" type="number" min="0.01" max="3600" step="any" aria-label="自动点赞等待范围上限"><span class="range-unit" aria-hidden="true">s</span></span></div></div>
-          <div class="field range-field"><span>回复点赞后等待</span><small class="range-hint">回复发送并点赞完成后，停留范围内随机时长再返回主页</small><div class="range-pair"><span class="range-input"><input id="full-reply-after-done-min" type="number" min="0.01" max="3600" step="any" aria-label="回复点赞后等待范围下限"><span class="range-unit" aria-hidden="true">s</span></span><span class="range-wave" aria-hidden="true">~</span><span class="range-input"><input id="full-reply-after-done-max" type="number" min="0.01" max="3600" step="any" aria-label="回复点赞后等待范围上限"><span class="range-unit" aria-hidden="true">s</span></span></div></div>
-          <div class="field range-field"><span>关注冷却</span><small class="range-hint">触发平台关注限流后，自动关注暂停的时长；双开时冷却期间改为全自动回复</small><div class="range-pair"><span class="range-input"><input id="follow-cooldown-min" type="number" min="1" max="3600" step="any" placeholder="120" aria-label="关注冷却范围下限"><span class="range-unit" aria-hidden="true">s</span></span><span class="range-wave" aria-hidden="true">~</span><span class="range-input"><input id="follow-cooldown-max" type="number" min="1" max="3600" step="any" placeholder="120" aria-label="关注冷却范围上限"><span class="range-unit" aria-hidden="true">s</span></span></div></div>
-        </div>
-      </div>
-      <div class="settings-card automation-card">
-        <div class="control-row"><div><strong>自动关注</strong></div><label class="switch"><input id="auto-follow" type="checkbox" aria-label="自动关注"><span></span></label></div>
-        <div class="field"><span>博主地区</span><div class="reply-language-options" role="group" aria-label="博主地区">
-          <label><input id="follow-region-zh" type="checkbox" value="zh"><span>中文</span></label>
-          <label><input id="follow-region-ja" type="checkbox" value="ja"><span>日文</span></label>
-          <label><input id="follow-region-en" type="checkbox" value="en"><span>英文</span></label>
-        </div></div>
-        <div class="field-grid follow-fields">
-          <label class="field"><span title="粉丝数上限（不含）">粉丝数上限</span><input id="follow-max-followers" type="number" min="1" max="1000000" step="1" placeholder="3500"></label>
-          <label class="field"><span title="关注数上限（含）">关注数上限</span><input id="follow-max-following" type="number" min="1" max="1000000" step="1" placeholder="3500"></label>
-          <label class="field"><span title="关注数至少达到粉丝数的比例">关注/粉丝≥（%）</span><input id="follow-min-ratio" type="number" min="0" max="1000" step="1" placeholder="85"></label>
-          <label class="field"><span title="关注间隔（秒）">关注间隔（秒）</span><input id="follow-interval" type="number" min="0.01" max="3600" step="any" placeholder="0.25"></label>
-        </div>
-        
-        <div class="follow-cooldown" id="follow-cooldown" role="status" aria-live="polite" hidden>未触发关注冷却</div>
-      </div>
-      <div class="settings-card automation-card">
-        <span class="card-title">全自动清理回复</span>
-        <div class="field-grid three-fields">
-          <label class="field"><span>清理多少天前的</span><input id="clean-reply-days-ago" type="number" min="0" max="3650" step="1"></label>
-          <label class="field"><span>每天最多清理</span><input id="clean-reply-daily-max" type="number" min="1" max="2000" step="1"></label>
-        </div>
-        <div class="control-row"><div><strong>清理回复他人评论的帖子</strong><small class="range-hint">关：只清理直接回复原帖的；开：连回复评论的嵌套回复一起清理</small></div><label class="switch"><input id="clean-reply-include-nested" type="checkbox" aria-label="清理回复他人评论的帖子"><span></span></label></div>
-      </div>
-      <div class="test-result" id="automation-feedback" hidden></div>
-    </section>
-
-    <section class="tab-panel" id="tab-badges">
-      <div class="section-heading"><div><h2>显示</h2></div></div>
-      <div class="settings-card">
+          <div class="settings-card">
         <span class="card-title">颜色和字体</span>
         <label class="field"><span>颜色模式</span><select id="theme-mode"><option value="system">跟随系统</option><option value="light">亮色模式</option><option value="dark">深色模式</option></select></label>
         <label class="field"><span>字体大小</span><select id="font-scale"><option value="1">标准（100%）</option><option value="1.1">稍大（110%）</option><option value="1.2">较大（120%）</option><option value="1.3">更大（130%）</option><option value="1.4">最大（140%）</option></select></label>

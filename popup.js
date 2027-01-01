@@ -714,10 +714,11 @@ function showAutomationFeedback(message, kind = 'error') {
 }
 
 function showOverviewFeedback(message, kind = 'error') {
-  const node = $('overview-feedback');
-  node.hidden = false;
-  node.dataset.kind = kind;
-  node.textContent = message;
+  for (const node of document.querySelectorAll('.page-automation-feedback')) {
+    node.hidden = false;
+    node.dataset.kind = kind;
+    node.textContent = message;
+  }
 }
 
 function updateKeyState() {
