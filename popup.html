@@ -196,19 +196,7 @@
           <div class="overview-status-row"><span>本页热度榜</span><strong id="overview-leaderboard">开启</strong></div>
         </div>
       </section>
-      <section class="settings-card overview-observability" aria-label="运行日志与诊断">
-        <span class="card-title">运行日志与诊断</span>
-        <div class="button-stack">
-          <button id="view-diagnostics" class="button button-secondary full-width" type="button" aria-expanded="false">最近一次请求 / 响应</button>
-          <button id="view-logs" class="button button-secondary full-width" type="button" aria-expanded="false">查看运行日志</button>
-        </div>
-        <section class="logs-panel" id="diagnostics-panel" hidden>
-          <div class="logs-title"><strong>最近一次请求 / 响应</strong><button id="close-diagnostics" class="text-button" type="button">收起</button></div>
-          <div><strong>请求</strong><pre id="last-request">尚无记录</pre></div>
-          <div><strong>响应</strong><pre id="last-response">尚无记录</pre></div>
-        </section>
-        <section class="logs-panel" id="logs-panel" hidden><div class="logs-title"><strong>运行日志</strong><button id="close-logs" class="text-button" type="button">收起</button></div><pre id="logs-content">暂无日志</pre></section>
-      </section>
+
     
       <div class="settings-card automation-card">
         <span class="card-title">AI 生成设置</span>
@@ -246,6 +234,19 @@
           <div class="field range-field"><span>关注冷却</span><small class="range-hint">触发平台关注限流后，自动关注暂停的时长；双开时冷却期间改为全自动回复</small><div class="range-pair"><span class="range-input"><input id="follow-cooldown-min" type="number" min="1" max="3600" step="any" placeholder="120" aria-label="关注冷却范围下限"><span class="range-unit" aria-hidden="true">s</span></span><span class="range-wave" aria-hidden="true">~</span><span class="range-input"><input id="follow-cooldown-max" type="number" min="1" max="3600" step="any" placeholder="120" aria-label="关注冷却范围上限"><span class="range-unit" aria-hidden="true">s</span></span></div></div>
         </div>
       </div>
+      <section class="settings-card overview-observability" aria-label="运行日志与诊断">
+        <span class="card-title">运行日志与诊断</span>
+        <div class="button-stack">
+          <button id="view-diagnostics" class="button button-secondary full-width" type="button" aria-expanded="false">最近一次请求 / 响应</button>
+          <button id="view-logs" class="button button-secondary full-width" type="button" aria-expanded="false">查看运行日志</button>
+        </div>
+        <section class="logs-panel" id="diagnostics-panel" hidden>
+          <div class="logs-title"><strong>最近一次请求 / 响应</strong><button id="close-diagnostics" class="text-button" type="button">收起</button></div>
+          <div><strong>请求</strong><pre id="last-request">尚无记录</pre></div>
+          <div><strong>响应</strong><pre id="last-response">尚无记录</pre></div>
+        </section>
+        <section class="logs-panel" id="logs-panel" hidden><div class="logs-title"><strong>运行日志</strong><button id="close-logs" class="text-button" type="button">收起</button></div><pre id="logs-content">暂无日志</pre></section>
+      </section>
     </section>
 
     <footer class="app-footer"><span>X-Engaga-Astrove <b>v1.2.1</b></span><span class="settings-save-state" id="settings-save-state" role="status" aria-live="polite">设置已自动保存</span></footer>
