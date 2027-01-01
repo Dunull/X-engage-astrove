@@ -437,3 +437,7 @@ input:focus,textarea:focus,select:focus{border-color:#c9a3e8;box-shadow:0 0 0 3p
 .settings-card .field{align-items:flex-start}
 .settings-card .field>span{padding-top:6px}
 .settings-card .field:has(>textarea)>span{padding-top:0}
+.settings-card .range-field{display:grid;grid-template-columns:auto 1fr;grid-template-areas:"label pair" "hint hint";align-items:center;column-gap:8px;row-gap:2px}
+.settings-card .range-field>span{grid-area:label;padding-top:0}
+.settings-card .range-field>.range-hint{grid-area:hint}
+.settings-card .range-field>.range-pair{grid-area:pair;justify-self:end}
