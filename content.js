@@ -20,21 +20,23 @@
     aiBaseUrl: 'https://api.openai.com/v1',
     aiOllamaUrl: 'http://127.0.0.1:11434/api/generate',
     aiOllamaModel: 'qwen2.5:3b',
-    aiSysPrompt: 'あなたはSNSを利用する普通のユーザーです。自然で親しみやすい日本語の返信を一文だけ作成してください。返信本文のみを出力し、長さは自然に任せ、引用符・絵文字・ハッシュタグ・文末の句点は使わないでください。',
+    aiSysPrompt: 'あなたはSNSを利用する普通のユーザーです。自然で親しみやすい日本語の返信を一文だけ作成してください。返信本文のみを出力し、最大{max}文字、引用符・絵文字・ハッシュタグ・文末の句点は使わないでください。',
     aiPromptTemplates: [
       { id: 'default', name: '默认评论', prompt: '[推文内容]\n\n为我生成针对该推文的{count}条评论，每条评论用代码块包裹' },
-      { id: 'short', name: '随口短评', prompt: '[推文内容]\n\n只抓帖子里最有感觉的一个点，像刷到随手回一句：口语、带语气词、可以省略和倒装，不要复述帖子内容，不要升华总结。日文可自然带〜、笑、草之类但别堆砌，中文就像跟朋友随口吐槽。每条单独放在一个代码块中，不要编号、不要解释；{count}条角度互不重复，每条长度自然、由你决定，句末不加句号，不加话题标签，表情最多1个且不要每条都加。像真人随手打的，不要翻译腔、不要AI总结腔。' },
-      { id: 'friendly', name: '共鸣互动', prompt: '[推文内容]\n\n先接住对方的情绪或处境，再补一句自己的感受，结尾可以自然抛一个小问题引对方回复。不要客服式安慰，不要说教，不要空喊加油。每条单独放在一个代码块中，不要编号、不要解释；{count}条角度互不重复，每条长度自然、由你决定，句末不加句号，不加话题标签，表情最多1个且不要每条都加。像真人随手打的，不要翻译腔、不要AI总结腔。' },
-      { id: 'question', name: '观点站队', prompt: '[推文内容]\n\n明确选边表态：一句观点加一句具体理由或反问，落到帖子里的具体画面或机制上，不要空喊，不要两边讨好。语气可以有点狠，但不骂人、不攻击群体、不编造帖子里没有的事实。每条单独放在一个代码块中，不要编号、不要解释；{count}条角度互不重复，每条长度自然、由你决定，句末不加句号，不加话题标签，表情最多1个且不要每条都加。像真人随手打的，不要翻译腔、不要AI总结腔。' },
-      { id: 'tsukkomi', name: '吐槽玩梗', prompt: '[推文内容]\n\n抓帖子里最离谱或最好笑的一个细节吐槽，用类比、夸张或反差制造笑点，梗要一读就懂，不要解释笑点，不要硬凑谐音梗，不要复述事件经过。每条单独放在一个代码块中，不要编号、不要解释；{count}条角度互不重复，每条长度自然、由你决定，句末不加句号，不加话题标签，表情最多1个且不要每条都加。像真人随手打的，不要翻译腔、不要AI总结腔。' },
-      { id: 'daily', name: '日常生活感', prompt: '[推文内容]\n\n像普通女生日常刷到随手回的：带一点生活气息，只用和帖子相关的日常细节（吃喝、天气、通勤、花钱、恋爱日常等），句子连着写、少空行，结尾用语气词或小表情自然收住。每条单独放在一个代码块中，不要编号、不要解释；{count}条角度互不重复，每条长度自然、由你决定，句末不加句号，不加话题标签，表情最多1个且不要每条都加。像真人随手打的，不要翻译腔、不要AI总结腔。' },
-      { id: 'news', name: '新闻吃瓜点评', prompt: '[推文内容]\n\n适合事故、社会、娱乐新闻帖：先点出帖子里最关键的具体事实，再给一句自己的观点，观点落到责任、机制或人性上。不要复述新闻稿，不要把未证实的说法写成事实，不要只罗列事实没有观点。每条单独放在一个代码块中，不要编号、不要解释；{count}条角度互不重复，每条长度自然、由你决定，句末不加句号，不加话题标签，表情最多1个且不要每条都加。像真人随手打的，不要翻译腔、不要AI总结腔。' },
+      { id: 'short', name: '随口短评', prompt: '[推文内容]\n\n只抓帖子里最有感觉的一个点，像刷到随手回一句：口语、带语气词、可以省略和倒装，不要复述帖子内容，不要升华总结。日文可自然带〜、笑、草之类但别堆砌，中文就像跟朋友随口吐槽。每条单独放在一个代码块中，不要编号、不要解释；{count}条角度互不重复，每条{max}字以内，句末不加句号，不加话题标签，表情最多1个且不要每条都加。像真人随手打的，不要翻译腔、不要AI总结腔。' },
+      { id: 'friendly', name: '共鸣互动', prompt: '[推文内容]\n\n先接住对方的情绪或处境，再补一句自己的感受，结尾可以自然抛一个小问题引对方回复。不要客服式安慰，不要说教，不要空喊加油。每条单独放在一个代码块中，不要编号、不要解释；{count}条角度互不重复，每条{max}字以内，句末不加句号，不加话题标签，表情最多1个且不要每条都加。像真人随手打的，不要翻译腔、不要AI总结腔。' },
+      { id: 'question', name: '观点站队', prompt: '[推文内容]\n\n明确选边表态：一句观点加一句具体理由或反问，落到帖子里的具体画面或机制上，不要空喊，不要两边讨好。语气可以有点狠，但不骂人、不攻击群体、不编造帖子里没有的事实。每条单独放在一个代码块中，不要编号、不要解释；{count}条角度互不重复，每条{max}字以内，句末不加句号，不加话题标签，表情最多1个且不要每条都加。像真人随手打的，不要翻译腔、不要AI总结腔。' },
+      { id: 'tsukkomi', name: '吐槽玩梗', prompt: '[推文内容]\n\n抓帖子里最离谱或最好笑的一个细节吐槽，用类比、夸张或反差制造笑点，梗要一读就懂，不要解释笑点，不要硬凑谐音梗，不要复述事件经过。每条单独放在一个代码块中，不要编号、不要解释；{count}条角度互不重复，每条{max}字以内，句末不加句号，不加话题标签，表情最多1个且不要每条都加。像真人随手打的，不要翻译腔、不要AI总结腔。' },
+      { id: 'daily', name: '日常生活感', prompt: '[推文内容]\n\n像普通女生日常刷到随手回的：带一点生活气息，只用和帖子相关的日常细节（吃喝、天气、通勤、花钱、恋爱日常等），句子连着写、少空行，结尾用语气词或小表情自然收住。每条单独放在一个代码块中，不要编号、不要解释；{count}条角度互不重复，每条{max}字以内，句末不加句号，不加话题标签，表情最多1个且不要每条都加。像真人随手打的，不要翻译腔、不要AI总结腔。' },
+      { id: 'news', name: '新闻吃瓜点评', prompt: '[推文内容]\n\n适合事故、社会、娱乐新闻帖：先点出帖子里最关键的具体事实，再给一句自己的观点，观点落到责任、机制或人性上。不要复述新闻稿，不要把未证实的说法写成事实，不要只罗列事实没有观点。每条单独放在一个代码块中，不要编号、不要解释；{count}条角度互不重复，每条{max}字以内，句末不加句号，不加话题标签，表情最多1个且不要每条都加。像真人随手打的，不要翻译腔、不要AI总结腔。' },
     ],
     aiSelectedPromptId: 'default',
     aiTemporaryChat: true,
     replyLanguageMode: 'ja',
     replyPostLanguage: ['zh', 'ja'],
     aiReplyCount: 5,
+  maxCharsMin: 30,
+  maxCharsMax: 80,
     uiFontScale: 1.2,
     autoLike: true,
     autoReplyDraft: false,
@@ -3145,12 +3147,23 @@
     return `请使用与帖子相同的语言（${label}）回复，不要使用其他语言。`;
   }
 
+  let maxReplyCharsCache = { value: 0, at: 0 };
+  function maxReplyChars() {
+    if (maxReplyCharsCache.value && Date.now() - maxReplyCharsCache.at < 5000) return maxReplyCharsCache.value;
+    const lo = Math.max(1, Math.min(280, Math.round(Number(settings.maxCharsMin)) || 30));
+    const hi = Math.max(1, Math.min(280, Math.round(Number(settings.maxCharsMax)) || 80));
+    const min = Math.min(lo, hi); const max = Math.max(lo, hi);
+    const value = min + Math.floor(Math.random() * (max - min + 1));
+    maxReplyCharsCache = { value, at: Date.now() };
+    return value;
+  }
+
   function getTemplateText(template, requestedCount = settings.aiReplyCount) {
     const prompt = String(template?.prompt || '为该推文生成{count}条自然评论，每条放在代码块中。');
     const count = Math.max(1, Math.min(10, Number(requestedCount) || 5));
     return prompt
       .replaceAll('{count}', String(count))
-      .replaceAll('{max}', '自然长度');
+      .replaceAll('{max}', String(maxReplyChars()));
   }
 
   function candidateCountInstruction(requestedCount) {
@@ -3165,7 +3178,7 @@
 
   function getAiSystemPrompt(language = null, requestedCount = settings.aiReplyCount) {
     let base = String(settings.aiSysPrompt || SETTINGS_DEFAULTS.aiSysPrompt)
-      .replaceAll('{max}', '自然长度');
+      .replaceAll('{max}', String(maxReplyChars()));
     const instruction = replyLanguageInstruction(language);
     const mode = replyLanguageMode();
     if (mode === 'en' || mode === 'ja') {
