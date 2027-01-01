@@ -106,3 +106,8 @@ test('translation popup has no view-only suffix', () => {
   assert.doesNotMatch(source, /仅供查看/);
   assert.match(source, /自动回复中文翻译：/);
 });
+
+test('fill is single-flight and typing is human-paced', () => {
+  assert.match(source, /replyFillInProgress/);
+  assert.match(source, /75 \+ Math\.random\(\) \* 85/);
+});

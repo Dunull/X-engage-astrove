@@ -3866,11 +3866,11 @@
   // 逐字输入的间隔：正常快速打字约每字 40-90ms，标点后稍停、
   // 空格稍快，并带随机抖动，避免整段一次性粘贴进回复框。
   function typingDelayMs(segment, totalSegments = 0) {
-    // 长回复适当加速，总时长控制在约 6 秒内。
-    const scale = totalSegments > 80 ? 80 / totalSegments : 1;
-    if (/[。！？!?…、，,.；;：:]/.test(segment)) return (90 + Math.random() * 90) * scale;
-    if (/\s/.test(segment)) return (25 + Math.random() * 35) * scale;
-    return (38 + Math.random() * 52) * scale;
+    // 放慢到接近真人打字；长回复只轻微加速且有下限，避免快到像刷屏。
+    const scale = totalSegments > 80 ? Math.max(0.55, 80 / totalSegments) : 1;
+    if (/[。！？!?…、，,.；;：:]/.test(segment)) return (170 + Math.random() * 150) * scale;
+    if (/\s/.test(segment)) return (45 + Math.random() * 55) * scale;
+    return (75 + Math.random() * 85) * scale;
   }
 
   function typingSegments(value) {
@@ -3992,7 +3992,19 @@
     return !replyEditorText(editable);
   }
 
+  let replyFillInProgress = false;
   async function fillReply(article, text, preferredEditor = null) {
+    // 同一时间只允许一次填入，防止连点/多入口并发逐字输入叠加成一直输入。
+    if (replyFillInProgress) throw new Error('正在填入上一条回复，请等输入完成');
+    replyFillInProgress = true;
+    try {
+      return await fillReplyOnce(article, text, preferredEditor);
+    } finally {
+      replyFillInProgress = false;
+    }
+  }
+
+  async function fillReplyOnce(article, text, preferredEditor = null) {
     const targetId = getTweetId(article);
     let editor = preferredEditor?.isConnected && editorVisible(preferredEditor)
       && replyComposerBelongsTo(article, preferredEditor)
