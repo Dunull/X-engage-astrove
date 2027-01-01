@@ -53,7 +53,7 @@ const DEFAULT_SETTINGS = {
   dailyReplyLimit: 50,
   fullReplyPerRunLimit: 10,
     fullReplyMaxPerMinute: 3,
-  cleanReplyDaysAgo: 30,
+  cleanReplyDaysAgo: 3,
   cleanReplyIncludeNested: false,
   cleanReplyDailyMax: 50,
   fullReplyExclude: ['non-blue', 'text-only', 'image-only', 'mutual'],
@@ -199,6 +199,10 @@ async function getSettings() {
     if (sync.followMaxFollowers === 2000) migratedFollowDefaults.followMaxFollowers = 3500;
     if (sync.followMaxFollowing === 2000) migratedFollowDefaults.followMaxFollowing = 3500;
     migratedFollowDefaults.followDefaults3500Migrated = true;
+  }
+  if (!sync.cleanReplyDays3Migrated) {
+    if (sync.cleanReplyDaysAgo === 30) migratedFollowDefaults.cleanReplyDaysAgo = 3;
+    migratedFollowDefaults.cleanReplyDays3Migrated = true;
   }
   if (!sync.imageOnlyExcludeMigrated) {
     // 新增「排除纯图片帖子」默认勾选：已有安装一次性补进排除列表，之后可手动取消。

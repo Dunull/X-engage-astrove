@@ -38,7 +38,7 @@ const DEFAULTS = {
   dailyReplyLimit: 50,
   fullReplyPerRunLimit: 10,
   fullReplyMaxPerMinute: 3,
-  cleanReplyDaysAgo: 30,
+  cleanReplyDaysAgo: 3,
   cleanReplyIncludeNested: false,
   cleanReplyDailyMax: 50,
   fullReplyExclude: ['non-blue', 'text-only', 'image-only', 'mutual'],
@@ -640,7 +640,7 @@ function buildAutomationPatch() {
     dailyReplyLimit: Math.max(1, Math.min(2000, number('daily-reply-limit', 50))),
     fullReplyPerRunLimit: Math.max(1, Math.min(2000, Math.round(number('full-reply-per-run-limit', 10)))),
     fullReplyMaxPerMinute: Math.max(1, Math.min(60, Math.round(number('full-reply-max-per-minute', 3)))),
-    cleanReplyDaysAgo: Math.max(0, Math.min(3650, Math.round(number('clean-reply-days-ago', 30)))),
+    cleanReplyDaysAgo: Math.max(0, Math.min(3650, Math.round(number('clean-reply-days-ago', 3)))),
     cleanReplyDailyMax: Math.max(1, Math.min(2000, Math.round(number('clean-reply-daily-max', 50)))),
     cleanReplyIncludeNested: $('clean-reply-include-nested').checked,
     fullReplyExclude: [

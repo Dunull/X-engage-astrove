@@ -43,7 +43,7 @@
     dailyReplyLimit: 50,
     fullReplyPerRunLimit: 10,
     fullReplyMaxPerMinute: 3,
-    cleanReplyDaysAgo: 30,
+    cleanReplyDaysAgo: 3,
     cleanReplyIncludeNested: false,
     cleanReplyDailyMax: 50,
     fullReplyExclude: ['non-blue', 'text-only', 'image-only', 'mutual'],
@@ -8768,7 +8768,7 @@
     const days = Number(settings.cleanReplyDaysAgo);
     const dailyMax = Number(settings.cleanReplyDailyMax);
     return {
-      daysAgo: Number.isFinite(days) && days >= 0 ? Math.min(3650, Math.floor(days)) : 30,
+      daysAgo: Number.isFinite(days) && days >= 0 ? Math.min(3650, Math.floor(days)) : 3,
       dailyMax: Number.isFinite(dailyMax) && dailyMax >= 1 ? Math.min(2000, Math.floor(dailyMax)) : 50,
       includeNested: settings.cleanReplyIncludeNested === true,
     };

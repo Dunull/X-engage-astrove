@@ -146,7 +146,7 @@ test('follow defaults 3500/3500/85/ja and clean replies wired', () => {
   for (const f of ['popup.js','background.js','content.js']) {
     assert.match(read(f), /followMaxFollowers: 3500/, f);
     assert.match(read(f), /followMaxFollowing: 3500/, f);
-    assert.match(read(f), /cleanReplyDaysAgo: 30/, f);
+    assert.match(read(f), /cleanReplyDaysAgo: 3/, f);
   }
   assert.match(read('popup.html'), /id="clean-reply-days-ago"/);
   assert.match(read('popup.html'), /id="clean-reply-include-nested"/);
