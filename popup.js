@@ -300,7 +300,7 @@ function currentBadgeIcon() {
   if (!$('badge-icon-enabled')?.checked) return '';
   const style = document.querySelector('input[name="badge-icon-style"]:checked')?.value || settings.badgeIconStyle || 'emoji';
   const sample = BADGE_ICON_SAMPLES[style] || BADGE_ICON_SAMPLES.emoji;
-  return `${sample.split(' ')[3]} `;
+  return sample.split(' ')[3];
 }
 
 function renderBadgeStyleOptions(selected) {
@@ -309,7 +309,7 @@ function renderBadgeStyleOptions(selected) {
   host.innerHTML = BADGE_STYLES.map((style) => `
     <label class="badge-style-option badge-style-option--chip" title="${BADGE_STYLE_LABELS[style]}">
       <input type="radio" name="badge-style" id="badge-style-${style}" value="${style}"${style === selected ? ' checked' : ''}>
-      <span class="badge-preview-chip" style="${BADGE_PREVIEW_CSS[style]}">${currentBadgeIcon()}近 1.2k/h</span>
+      <span class="badge-preview-chip" style="${BADGE_PREVIEW_CSS[style]}">${currentBadgeIcon()}近100k/h</span>
     </label>`).join('');
   for (const input of host.querySelectorAll('input[name="badge-style"]')) {
     input.addEventListener('change', () => onSettingChanged(input.id, 'display', true));
