@@ -2998,7 +2998,17 @@
       .replaceAll('{max}', String(Number(settings.maxChars) || 15));
   }
 
-  function getAiSystemPrompt(language = null) {
+  function candidateCountInstruction(requestedCount) {
+    const count = Math.max(1, Math.min(10, Number(requestedCount) || 5));
+    // 默认系统提示里有「一文だけ / 只输出这一句」之类单条措辞，会压过模板里的
+    // {count}，导致候选数量设置（默认 5）失效、只生成一条。这里在系统提示末尾
+    // 明确覆盖：条数以设置值为准，且每条单独一个代码块方便解析。
+    return count === 1
+      ? '【候选数量必须遵守】只生成恰好 1 条候选回复，放在一个代码块中，不要生成多条。'
+      : `【候选数量必须遵守】必须生成恰好 ${count} 条互不相同的候选回复，每条单独放在一个代码块中。即使其他提示写了「一文だけ」「只输出一句」，也以本条数量要求为准，不要只生成 1 条，不要把多条合并进同一个代码块，不要输出编号、解释或候选之外的文字。`;
+  }
+
+  function getAiSystemPrompt(language = null, requestedCount = settings.aiReplyCount) {
     let base = String(settings.aiSysPrompt || SETTINGS_DEFAULTS.aiSysPrompt)
       .replaceAll('{max}', String(Number(settings.maxChars) || 15));
     const instruction = replyLanguageInstruction(language);
@@ -3013,7 +3023,7 @@
         .replace(/用简体中文|用中文/gu, '用与帖子相同的语言')
         .replace(/简体中文|繁體中文|繁体中文/gu, '与帖子相同的语言');
     }
-    return `${base}\n\n${instruction}`;
+    return `${base}\n\n${instruction}\n\n${candidateCountInstruction(requestedCount)}`;
   }
 
   function getTemplatePrompt(template, postText, requestedCount = settings.aiReplyCount) {
@@ -3052,19 +3062,36 @@
       .filter(Boolean))).slice(0, 10);
   }
 
+  // 模型常把多条候选塞进同一个代码块（一行一条或带编号）。旧解析把整块当一条，
+  // 候选数看起来永远只有 1。这里把块内多行拆开；单行块保持原样。
+  function splitCandidateBlock(block) {
+    const body = String(block || '').trim();
+    if (!body) return [];
+    const lines = body.split(/\n+/).map((line) => line.trim()).filter(Boolean);
+    if (lines.length < 2) return [stripWrappingQuotes(body)].filter(Boolean);
+    const numbered = lines.filter((line) => /^\s*(?:\d+[.)、]|[-*•])\s*/.test(line));
+    // 全部行都带编号/项目符号，或每行都较短（短评场景），按一行一条拆；
+    // 否则视为一条多行回复，不拆。
+    if (numbered.length === lines.length || lines.every((line) => line.length <= 120)) {
+      return lines
+        .map((line) => stripWrappingQuotes(line.replace(/^\s*(?:\d+[.)、]|[-*•])\s*/, '')))
+        .filter((line) => line.length >= 1 && line.length <= 1000);
+    }
+    return [stripWrappingQuotes(body)].filter(Boolean);
+  }
+
   function parseCandidates(rawText) {
     const text = String(rawText || '').trim();
     if (!text) return [];
     if (window.__xeeGrok?.extractComments) {
       const parsed = window.__xeeGrok.extractComments(text);
-      if (parsed?.length) return normalizeGeneratedCandidates(parsed);
+      if (parsed?.length) return normalizeGeneratedCandidates(parsed.flatMap(splitCandidateBlock));
     }
     const blocks = [];
     const re = /```(?:[\w-]+)?\s*([\s\S]*?)```/g;
     let match;
     while ((match = re.exec(text))) {
-      const candidate = stripWrappingQuotes(match[1]);
-      if (candidate) blocks.push(candidate);
+      blocks.push(...splitCandidateBlock(match[1]));
     }
     let values = blocks;
     if (!values.length) {
@@ -3076,6 +3103,32 @@
     return normalizeGeneratedCandidates(values);
   }
 
+  async function generateCandidatesOnce(article, template, count, postText, language, supplementNote = '') {
+    const outputLanguageRule = replyLanguageInstruction(language);
+    if (settings.aiProvider === 'x-grok') {
+      if (!window.__xeeGrok?.generate) throw new Error('Grok 模块未加载，请刷新 X 页面后重试');
+      const templatePrompt = getTemplateText(template || selectedTemplate(), count);
+      const grokPrompt = `${getAiSystemPrompt(language, count)}\n\n${templatePrompt}\n\n【回复语言必须遵守】${outputLanguageRule}\n\n${candidateCountInstruction(count)}${supplementNote}`;
+      const grokCandidates = await window.__xeeGrok.generate({
+        tweetText: postText,
+        promptTemplate: grokPrompt,
+        temporaryChat: settings.aiTemporaryChat !== false,
+      });
+      const limited = normalizeGeneratedCandidates(
+        (grokCandidates || []).flatMap(splitCandidateBlock),
+      ).slice(0, count);
+      bridgeSend('XEE_AI_TRACE', { stage: 'response', name: 'X 内置 Grok', text: limited.join('\n\n') });
+      return limited;
+    }
+    const userPrompt = `${getTemplatePrompt(template, postText, count)}\n\n【回复语言必须遵守】${outputLanguageRule}\n\n${candidateCountInstruction(count)}${supplementNote}`;
+    const systemPrompt = getAiSystemPrompt(language, count);
+    const response = await requestBridge('XEE_AI_GENERATE', {
+      payload: { sys: systemPrompt, usr: userPrompt },
+    }, 60000);
+    if (!response?.ok) throw new Error(response?.error || 'AI 生成失败');
+    return parseCandidates(response.text).slice(0, count);
+  }
+
   async function generateCandidates(article, template, requestedCount = settings.aiReplyCount, { postTextOverride = '' } = {}) {
     automationHeartbeatCurrent();
     if (isOwnPost(article)) throw new Error('已跳过自己的帖子，不生成回复');
@@ -3083,58 +3136,113 @@
     if (!postText) throw new Error('没有读取到帖子正文');
     const count = Math.max(1, Math.min(10, Number(requestedCount) || 5));
     const language = detectPostLanguage(article);
-    if (settings.aiProvider === 'x-grok') {
-      if (!window.__xeeGrok?.generate) throw new Error('Grok 模块未加载，请刷新 X 页面后重试');
-      const templatePrompt = getTemplateText(template || selectedTemplate(), count);
-      const outputLanguageRule = replyLanguageInstruction(language);
-      const grokPrompt = `${getAiSystemPrompt(language)}\n\n${templatePrompt}\n\n【回复语言必须遵守】${outputLanguageRule}`;
-      const grokCandidates = await window.__xeeGrok.generate({
-        tweetText: postText,
-        promptTemplate: grokPrompt,
-        temporaryChat: settings.aiTemporaryChat !== false,
-      });
-      const limited = normalizeGeneratedCandidates(grokCandidates).slice(0, count);
-      bridgeSend('XEE_AI_TRACE', { stage: 'response', name: 'X 内置 Grok', text: limited.join('\n\n') });
-      return limited;
+    let candidates = await generateCandidatesOnce(article, template, count, postText, language);
+    // 模型仍可能少给（例如只回 1 条）。按缺口补生成，最多再试 2 次，
+    // 并明确要求与已有候选不重复，直到凑齐设置条数或尝试用尽。
+    for (let attempt = 0; candidates.length < count && attempt < 2; attempt += 1) {
+      automationHeartbeatCurrent();
+      const missing = count - candidates.length;
+      const supplementNote = `\n\n【补生成】上一轮只生成了 ${candidates.length} 条，还差 ${missing} 条。请再生成恰好 ${missing} 条新的候选回复，每条单独放在一个代码块中，不要与以下已有候选重复或意思雷同：\n${candidates.map((item) => `- ${item}`).join('\n')}`;
+      let extra = [];
+      try {
+        extra = await generateCandidatesOnce(article, template, missing, postText, language, supplementNote);
+      } catch (_) {
+        break; // 补生成失败不丢已有候选
+      }
+      const merged = normalizeGeneratedCandidates([...candidates, ...extra]);
+      if (merged.length === candidates.length) break;
+      candidates = merged.slice(0, count);
     }
-    const outputLanguageRule = replyLanguageInstruction(language);
-    const userPrompt = `${getTemplatePrompt(template, postText, count)}\n\n【回复语言必须遵守】${outputLanguageRule}`;
-    const systemPrompt = getAiSystemPrompt(language);
-    const response = await requestBridge('XEE_AI_GENERATE', {
-      payload: { sys: systemPrompt, usr: userPrompt },
-    }, 60000);
-    if (!response?.ok) throw new Error(response?.error || 'AI 生成失败');
-    const candidates = parseCandidates(response.text).slice(0, count);
     if (!candidates.length) throw new Error('AI 返回内容中没有解析到候选回复');
-    return candidates;
+    return candidates.slice(0, count);
   }
 
   function containsChineseText(value) {
     return /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/u.test(String(value || ''));
   }
 
-  async function translateReplyToChinese(replyText) {
-    const source = String(replyText || '').trim();
-    if (!source || containsChineseText(source)) return '';
-    const systemPrompt = '你是专业翻译。将用户提供的回复准确、自然地翻译成简体中文。只输出译文，不要解释、不要添加引号，也不要改变语气。';
-    const userPrompt = `请将以下自动回复翻译成简体中文，只返回译文：\n\n${source}`;
-    let translated = '';
+  // 是否需要附中文翻译。注意日文回复常含汉字，不能用「含汉字=中文」判断，
+  // 否则日文候选永远不翻译。含假名必译；以拉丁字母为主必译；纯汉字视为中文不译。
+  function replyNeedsChineseTranslation(value) {
+    const text = String(value || '').trim();
+    if (!text) return false;
+    if (replyLanguageMode() === 'zh') return false;
+    if (/[\u3040-\u30ff\u31f0-\u31ff]/u.test(text)) return true;
+    const latin = (text.match(/[A-Za-z]/g) || []).length;
+    const han = (text.match(/[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/gu) || []).length;
+    if (latin >= 3 && latin >= han) return true;
+    if (replyLanguageMode() === 'ja' || replyLanguageMode() === 'en') return latin > 0 || han === 0;
+    return false;
+  }
+
+  function parseTranslationList(rawText, expectedCount) {
+    const text = String(rawText || '').trim();
+    if (!text) return [];
+    const jsonText = text.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
+    try {
+      const parsed = JSON.parse(jsonText);
+      if (Array.isArray(parsed)) {
+        return parsed.map((item) => stripWrappingQuotes(String(item ?? ''))).slice(0, expectedCount);
+      }
+    } catch (_) {}
+    const arrayMatch = jsonText.match(/\[[\s\S]*\]/);
+    if (arrayMatch) {
+      try {
+        const parsed = JSON.parse(arrayMatch[0]);
+        if (Array.isArray(parsed)) {
+          return parsed.map((item) => stripWrappingQuotes(String(item ?? ''))).slice(0, expectedCount);
+        }
+      } catch (_) {}
+    }
+    const lines = text.split(/\n+/).map((line) => line.trim()).filter(Boolean)
+      .map((line) => stripWrappingQuotes(line.replace(/^\s*(?:\d+[.)、]|[-*•])\s*/, '')));
+    return lines.slice(0, expectedCount);
+  }
+
+  // 批量翻译候选回复：一次请求翻译全部候选，避免逐条请求撞频率限制。
+  // 返回与输入等长的数组，不需要翻译的位置为 ''。翻译只用于展示，
+  // 填入/复制/发送始终只用原文候选，绝不拼接翻译。
+  async function translateRepliesToChinese(replyTexts) {
+    const list = Array.isArray(replyTexts) ? replyTexts : [];
+    const result = list.map(() => '');
+    const pending = [];
+    list.forEach((item, index) => {
+      const source = String(item || '').trim();
+      if (source && replyNeedsChineseTranslation(source)) pending.push({ index, source });
+    });
+    if (!pending.length) return result;
+    const systemPrompt = '你是专业翻译。将用户提供的每条回复准确、自然地翻译成简体中文，不要改变语气。只输出一个 JSON 字符串数组，数组长度必须与输入条数相同、顺序一一对应，不要解释、不要编号、不要代码块之外的文字。';
+    const userPrompt = `请将以下 ${pending.length} 条回复逐条翻译成简体中文，只返回 JSON 字符串数组（共 ${pending.length} 个元素）：\n${pending.map((item, i) => `${i + 1}. ${item.source}`).join('\n')}`;
+    let raw = '';
     if (settings.aiProvider === 'x-grok') {
       if (!window.__xeeGrok?.generate) throw new Error('Grok 模块未加载');
-      const result = await window.__xeeGrok.generate({
-        tweetText: source,
+      const grokResult = await window.__xeeGrok.generate({
+        tweetText: pending.map((item) => item.source).join('\n'),
         promptTemplate: `${systemPrompt}\n\n${userPrompt}`,
         temporaryChat: settings.aiTemporaryChat !== false,
       });
-      translated = normalizeGeneratedCandidates(result)[0] || '';
-    } else {
-      const response = await requestBridge('XEE_AI_GENERATE', {
-        payload: { sys: systemPrompt, usr: userPrompt },
-      }, 60000);
-      if (!response?.ok) throw new Error(response?.error || '翻译请求失败');
-      translated = parseCandidates(response.text)[0] || stripWrappingQuotes(response.text || '');
+      // Grok 解析器按代码块拆分；把拆出的片段重新拼回再按 JSON/行解析。
+      raw = Array.isArray(grokResult) ? grokResult.join('\n') : String(grokResult || '');
+      const parsed = parseTranslationList(raw, pending.length);
+      // 若 Grok 直接把每条译文拆成独立候选且数量吻合，直接采用。
+      const direct = normalizeGeneratedCandidates(grokResult || []);
+      const chosen = parsed.length === pending.length ? parsed
+        : (direct.length === pending.length ? direct : parsed);
+      pending.forEach((item, i) => { result[item.index] = stripWrappingQuotes(chosen[i] || ''); });
+      return result;
     }
-    return stripWrappingQuotes(translated);
+    const response = await requestBridge('XEE_AI_GENERATE', {
+      payload: { sys: systemPrompt, usr: userPrompt },
+    }, 60000);
+    if (!response?.ok) throw new Error(response?.error || '翻译请求失败');
+    const parsed = parseTranslationList(response.text, pending.length);
+    pending.forEach((item, i) => { result[item.index] = stripWrappingQuotes(parsed[i] || ''); });
+    return result;
+  }
+
+  async function translateReplyToChinese(replyText) {
+    const [translated] = await translateRepliesToChinese([replyText]);
+    return translated || '';
   }
 
   function showAutomaticReplyTranslation(translatedText) {
@@ -3165,7 +3273,7 @@
     panel.style.top = `${Math.max(12, Math.min(window.innerHeight - panelHeight - 12, top))}px`;
   }
 
-  function showToast(message, type = 'info') {
+  function showToast(message, type = 'info', durationMs = 2600) {
     let toast = document.querySelector('.xee-toast');
     if (!toast) {
       toast = document.createElement('div');
@@ -3176,7 +3284,7 @@
     toast.textContent = message;
     toast.classList.add('xee-toast-visible');
     clearTimeout(toast.__xeeTimer);
-    toast.__xeeTimer = setTimeout(() => toast.classList.remove('xee-toast-visible'), 2600);
+    toast.__xeeTimer = setTimeout(() => toast.classList.remove('xee-toast-visible'), Math.max(800, Number(durationMs) || 2600));
   }
 
   function createAutomationStatusRow(feature, label) {
@@ -3726,8 +3834,15 @@
       const candidate = String(candidates?.[0] || '').trim();
       if (!candidate) throw new Error('没有生成可用的候选回复');
       const editor = button.__xeeEditor?.isConnected ? button.__xeeEditor : null;
+      // 只填入原文；中文翻译仅作提示展示，绝不进入回复框/发送内容。
       await fillReply(article, candidate, editor);
       showToast('已生成并填入 AI 回复，请检查后发送', 'success');
+      if (replyNeedsChineseTranslation(candidate)) {
+        try {
+          const translated = await translateReplyToChinese(candidate);
+          if (translated) showToast(`中文翻译（仅供查看，不会发送）：${translated}`, 'info', 9000);
+        } catch (_) { /* 翻译失败不影响已填入的原文 */ }
+      }
     } catch (error) {
       showToast(error?.message || '生成失败，请检查 AI 设置或登录状态', 'error');
     } finally {
@@ -3738,12 +3853,21 @@
   function renderCandidates(panel, article, candidates, preferredEditor = null) {
     const list = panel.querySelector('.xee-ai-results');
     list.replaceChildren();
+    const translationNodes = [];
     candidates.forEach((candidate, index) => {
       const item = document.createElement('article');
       item.className = 'xee-ai-candidate';
       const text = document.createElement('p');
       text.className = 'xee-ai-candidate-text';
       text.textContent = candidate;
+      // 中文翻译只展示在候选下方供看懂；填入/复制/发送只用 candidate 原文。
+      let translation = null;
+      if (replyNeedsChineseTranslation(candidate)) {
+        translation = document.createElement('p');
+        translation.className = 'xee-ai-candidate-translation';
+        translation.textContent = '中文翻译生成中…（仅供查看，不会发送）';
+        translationNodes[index] = translation;
+      }
       const actions = document.createElement('div');
       actions.className = 'xee-ai-candidate-actions';
       const insert = document.createElement('button');
@@ -3772,9 +3896,33 @@
         } catch (_) { showToast('复制失败，请手动选择文本', 'error'); }
       });
       actions.append(insert, copy);
-      item.append(text, actions);
+      if (translation) item.append(text, translation, actions);
+      else item.append(text, actions);
       list.appendChild(item);
     });
+    if (translationNodes.some(Boolean)) {
+      void (async () => {
+        try {
+          const translations = await translateRepliesToChinese(candidates);
+          translations.forEach((translated, index) => {
+            const node = translationNodes[index];
+            if (!node?.isConnected) return;
+            node.textContent = translated
+              ? `中文翻译（仅供查看，不会发送）：${translated}`
+              : '中文翻译暂不可用（原文不受影响）';
+          });
+        } catch (_) {
+          translationNodes.forEach((node) => {
+            if (node?.isConnected) node.textContent = '中文翻译暂不可用（原文不受影响）';
+          });
+        } finally {
+          if (panel.isConnected) {
+            const anchor = panel.__xeeAnchor;
+            if (anchor?.isConnected) positionPanel(panel, anchor);
+          }
+        }
+      })();
+    }
   }
 
   function openAiPanel(article, anchor) {
@@ -3843,7 +3991,10 @@
       const mode = replyLanguageMode();
       const replyLanguage = mode === 'auto' ? (detected?.name || '自动')
         : ({ en: '英文', zh: '中文', ja: '日语' }[mode] || '自动');
-      status.textContent = `已生成 ${candidates.length} 条（回复语言：${replyLanguage}）`;
+      const targetCount = Math.max(1, Math.min(10, Number(settings.aiReplyCount) || 5));
+      status.textContent = candidates.length < targetCount
+        ? `已生成 ${candidates.length} / ${targetCount} 条（模型少给，已补生成；回复语言：${replyLanguage}）`
+        : `已生成 ${candidates.length} 条（回复语言：${replyLanguage}）`;
       status.dataset.kind = 'success';
     } catch (e) {
       if (!panel.isConnected) return;
@@ -4050,7 +4201,7 @@
       const candidates = await generateCandidates(article, selectedTemplate(), 1, { postTextOverride: context });
       const candidate = String(candidates?.[0] || '').trim();
       if (!candidate) throw new Error('AI 没有返回可用的回复草稿');
-      if (automatic && !containsChineseText(candidate)) {
+      if (automatic && replyNeedsChineseTranslation(candidate)) {
         try {
           const translated = await translateReplyToChinese(candidate);
           if (translated) showAutomaticReplyTranslation(translated);
@@ -5378,7 +5529,7 @@
         automationHeartbeat('reply');
         replyText = String(candidates?.[0] || '').trim();
         if (!replyText) throw new Error('AI 没有返回可用的回复内容');
-        if (!containsChineseText(replyText)) {
+        if (replyNeedsChineseTranslation(replyText)) {
           try {
             automationHeartbeat('reply');
             flow.generatedReplyTranslation = await translateReplyToChinese(replyText);

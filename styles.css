@@ -600,6 +600,7 @@ button.xee-panel-close:hover { color: #29252e; background: #f2eee8; }
   background: #fff;
 }
 .xee-ai-candidate-text { margin: 0; color: #29252e; font-size: var(--xee-font-size-13px, 15.6px); line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.xee-ai-candidate-translation { margin: 6px 0 0; padding-top: 6px; border-top: 1px dashed #e8e0ee; color: #7a7284; font-size: var(--xee-font-size-12px, 14.4px); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .xee-ai-candidate-actions { display: flex; justify-content: flex-end; gap: 7px; margin-top: 9px; }
 .xee-ai-panel-footer { padding: 9px 14px 11px; border-top: 1px solid #eee9e2; color: #8a838c; font-size: var(--xee-font-size-10px, 12px); }
 .xee-toast {
@@ -725,6 +726,7 @@ html[data-xee-theme="dark"] .xee-ai-status,
 html[data-xee-theme="dark"] .xee-ai-panel-footer { color: #a9a5b0; }
 html[data-xee-theme="dark"] .xee-ai-candidate { border-color: #3c3943; background: #25242c; }
 html[data-xee-theme="dark"] .xee-ai-candidate-text { color: #f0edf5; }
+html[data-xee-theme="dark"] .xee-ai-candidate-translation { border-top-color: #3c3943; color: #a79fb2; }
 html[data-xee-theme="dark"] .xee-prompt-select { color: #f1eff4; border-color: #494650; background: #25242c; }
 html[data-xee-theme="dark"] .xee-button-quiet { color: #ddd7e8; border-color: #4c4758; background: #292731; }
 html[data-xee-theme="dark"] .xee-button-quiet:hover { background: #383445; }

@@ -1,0 +1,69 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const source = fs.readFileSync(path.join(__dirname, '..', 'content.js'), 'utf8');
+
+// Extract the pure helpers from content.js (IIFE, not a module) and eval them
+// with minimal stubs so parsing/translation logic is covered by tests.
+function extract(startMarker, endMarker) {
+  const start = source.indexOf(startMarker);
+  const end = source.indexOf(endMarker, start);
+  assert.ok(start >= 0 && end > start, `markers not found: ${startMarker}`);
+  return source.slice(start, end);
+}
+
+const helpers = [
+  extract('  const WRAPPING_QUOTE_PAIRS = [', '  async function generateCandidatesOnce'),
+  extract('  function containsChineseText', '  async function translateRepliesToChinese'),
+].join('\n');
+
+// candidateCountInstruction is defined before WRAPPING_QUOTE_PAIRS; pull it in too.
+const countHelper = extract('  function candidateCountInstruction', '  function getAiSystemPrompt');
+const api = new Function(
+  'window', 'settings', 'replyLanguageMode',
+  `${countHelper}\n${helpers}\nreturn { parseCandidates, splitCandidateBlock, candidateCountInstruction, replyNeedsChineseTranslation, parseTranslationList };`,
+)({}, { aiReplyCount: 5 }, () => 'ja');
+
+test('candidate count instruction overrides single-reply wording for count 5', () => {
+  const text = api.candidateCountInstruction(5);
+  assert.match(text, /恰好 5 条/);
+  assert.match(text, /不要只生成 1 条/);
+  assert.match(api.candidateCountInstruction(1), /恰好 1 条/);
+});
+
+test('parses five code-block candidates', () => {
+  const raw = ['```\nすごいね\n```', '```\nわかる\n```', '```\nいいね\n```', '```\n楽しそう\n```', '```\n応援してる\n```'].join('\n');
+  assert.equal(api.parseCandidates(raw).length, 5);
+});
+
+test('splits five candidates stuffed into one code block', () => {
+  const raw = '```\n1. すごいね\n2. わかる\n3. いいね\n4. 楽しそう\n5. 応援してる\n```';
+  assert.deepEqual(api.parseCandidates(raw), ['すごいね', 'わかる', 'いいね', '楽しそう', '応援してる']);
+  const plain = '```\nすごいね\nわかる\nいいね\n楽しそう\n応援してる\n```';
+  assert.equal(api.parseCandidates(plain).length, 5);
+});
+
+test('japanese reply with kanji still needs chinese translation', () => {
+  assert.equal(api.replyNeedsChineseTranslation('今日は楽しかったね'), true);
+  assert.equal(api.replyNeedsChineseTranslation('That looks great'), true);
+  assert.equal(api.replyNeedsChineseTranslation('今天真开心'), false);
+});
+
+test('parses batch translation JSON in order', () => {
+  assert.deepEqual(
+    api.parseTranslationList('["太厉害了","我懂","不错"]', 3),
+    ['太厉害了', '我懂', '不错'],
+  );
+  assert.deepEqual(api.parseTranslationList('1. 太厉害了\n2. 我懂', 2), ['太厉害了', '我懂']);
+});
+
+test('translation is display-only: fill and copy use original candidate', () => {
+  // Static guard: candidate fill/copy handlers must reference `candidate`
+  // (original), never the translation node/text.
+  assert.match(source, /await fillReply\(article, candidate, preferredEditor\)/);
+  assert.match(source, /navigator\.clipboard\.writeText\(candidate\)/);
+  assert.match(source, /中文翻译（仅供查看，不会发送）/);
+  assert.doesNotMatch(source, /fillReply\(article, translation/);
+});
