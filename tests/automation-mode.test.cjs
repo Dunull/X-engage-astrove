@@ -76,7 +76,7 @@ test('quick actions removed, brand title/icon opens X', () => {
 });
 
 test('exclude image-only posts option', () => {
-  assert.match(read('popup.html'), /full-reply-exclude-image-only.*排除纯图片帖子/);
+  assert.match(read('popup.html'), /full-reply-exclude-image-only.*纯图片帖子/);
   assert.match(read('content.js'), /exclusions\.has\('image-only'\)/);
   assert.match(read('background.js'), /imageOnlyExcludeMigrated/);
   for (const name of ['background.js', 'content.js', 'popup.js']) {

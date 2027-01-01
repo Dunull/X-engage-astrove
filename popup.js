@@ -473,7 +473,7 @@ function updateProviderFields() {
   const provider = $('ai-provider').value;
   document.querySelectorAll('.provider-openai').forEach((node) => { node.style.display = provider === 'openai' || provider === 'auto' ? 'flex' : 'none'; });
   document.querySelectorAll('.provider-ollama').forEach((node) => { node.style.display = provider === 'ollama' || provider === 'auto' ? 'block' : 'none'; });
-  document.querySelectorAll('.api-key-field').forEach((node) => { node.style.display = ['gemini', 'openai', 'auto'].includes(provider) ? 'flex' : 'none'; });
+  document.querySelectorAll('.api-key-field').forEach((node) => { node.style.display = ['gemini', 'openai', 'auto'].includes(provider) ? 'grid' : 'none'; });
   const temporaryChatField = $('temporary-chat-field');
   if (temporaryChatField) temporaryChatField.style.display = provider === 'x-grok' ? 'flex' : 'none';
   const model = $('ai-model');
@@ -481,7 +481,7 @@ function updateProviderFields() {
   model.placeholder = placeholders[provider] || '';
 }
 
-$('clear-key').addEventListener('click', () => {
+$('clear-key')?.addEventListener('click', () => {
   pendingClearKey = true;
   $('ai-key').value = '';
   $('key-state').textContent = 'API Key 将自动清除';

@@ -466,3 +466,13 @@ input:focus,textarea:focus,select:focus{border-color:#c9a3e8;box-shadow:0 0 0 3p
 .settings-card .range-field{grid-template-columns:2fr 3fr}
 .field-grid{gap:4px}
 .settings-card .control-row{padding:4px 0}
+.settings-card .field{grid-template-columns:8fr 17fr}
+.settings-card .range-field{grid-template-columns:8fr 17fr}
+.card-title{display:flex;align-items:center;gap:8px;font-size:17px;font-weight:900;color:#5b2ea6;letter-spacing:.02em}
+.card-title::before{content:"";width:5px;height:20px;border-radius:3px;background:linear-gradient(180deg,#c94f8c,#7b4bc4)}
+:root[data-theme="dark"] .card-title{color:#cdb4ff}
+.settings-card .field:has(>select+textarea){grid-template-columns:8fr 17fr}
+.settings-card .field:has(>select+textarea)>textarea{grid-column:1/-1}
+.settings-card .range-field>.range-pair{justify-self:stretch;display:flex;align-items:center;gap:6px}
+.settings-card .range-pair .range-input{flex:1;display:flex;align-items:center}
+.settings-card .range-pair input{flex:1;min-width:0;width:100%}
