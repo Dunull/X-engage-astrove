@@ -151,22 +151,24 @@
         <label class="field"><span>显示条数</span><select id="leaderboard-count"><option value="5">5</option><option value="10">10</option><option value="20">20</option></select></label>
       </div>
       <div class="settings-card">
-        <span class="card-title">热度徽章</span>
-        
-        <span class="section-subtitle">热度阈值</span>
+        <span class="card-title">热度阈值</span>
         <div class="field-grid three-fields">
           <label class="field"><span>已停止增长</span><input id="stalled-threshold" type="number" min="0" step="1" placeholder="100"></label>
           <label class="field"><span>持续增长</span><input id="trending-threshold" type="number" min="1" step="100" placeholder="1000"></label>
           <label class="field"><span>正在爆发</span><input id="viral-threshold" type="number" min="1" step="100" placeholder="10000"></label>
         </div>
-        <span class="section-subtitle">互动率阈值</span>
+      </div>
+      <div class="settings-card">
+        <span class="card-title">互动率阈值</span>
         <div class="field-grid three-fields">
           <label class="field"><span>高讨论（回复）</span><input id="high-reply-rate" type="number" min="0" step="0.1"></label>
           <label class="field"><span>高传播（转推）</span><input id="high-retweet-rate" type="number" min="0" step="0.1"></label>
           <label class="field"><span>高喜爱（点赞）</span><input id="high-like-rate" type="number" min="0" step="0.1"></label>
         </div>
-        <span class="section-subtitle">热度样式</span>
-        <div class="field"><span>徽章样式</span><div class="badge-style-options" id="badge-style-options" role="radiogroup" aria-label="徽章样式"></div></div>
+      </div>
+      <div class="settings-card">
+        <span class="card-title">徽章样式</span>
+        <div class="field"><span>样式</span><div class="badge-style-options" id="badge-style-options" role="radiogroup" aria-label="徽章样式"></div></div>
         <div class="control-row"><div><strong>徽章图标</strong></div><label class="switch"><input id="badge-icon-enabled" type="checkbox" aria-label="徽章图标"><span></span></label></div>
         <div class="field"><span>图标样式</span><div class="badge-style-options" id="badge-icon-options" role="radiogroup" aria-label="图标样式"></div></div>
       </div>
