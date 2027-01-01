@@ -74,3 +74,12 @@ test('quick actions removed, brand title/icon opens X', () => {
   assert.match(read('popup.html'), /id="open-x-brand"/);
   assert.match(read('popup.js'), /open-x-brand.*x\.com\/home/s);
 });
+
+test('exclude image-only posts option', () => {
+  assert.match(read('popup.html'), /full-reply-exclude-image-only.*排除纯图片帖子/);
+  assert.match(read('content.js'), /exclusions\.has\('image-only'\)/);
+  assert.match(read('background.js'), /imageOnlyExcludeMigrated/);
+  for (const name of ['background.js', 'content.js', 'popup.js']) {
+    assert.match(read(name), /'non-blue', 'text-only', 'image-only', 'mutual'/, name);
+  }
+});

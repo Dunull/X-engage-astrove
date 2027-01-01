@@ -356,7 +356,7 @@ input:focus,textarea:focus,select:focus{border-color:#c9a3e8;box-shadow:0 0 0 3p
 .reply-language-options label:has(input:focus-visible){outline:2.5px solid #a34fc4;outline-offset:2px}
 /* 全自动回复排除条件：整行横排，三个选项等分占满水平空间 */
 .reply-exclude-field{margin-top:2px}
-.reply-exclude-options{display:flex;flex-wrap:nowrap;width:100%;margin:2px 0 4px}
+.reply-exclude-options{display:grid;grid-template-columns:1fr 1fr;width:100%;margin:2px 0 4px}
 .reply-exclude-options label{flex:1 1 0;min-width:0;justify-content:center;padding:5px 4px;text-align:center;white-space:nowrap}
 .overview-status-list{display:grid;grid-template-columns:1fr 1fr;gap:0 14px;margin-top:2px}
 .overview-status-row{min-height:26px;border-top-color:#f7eef4}

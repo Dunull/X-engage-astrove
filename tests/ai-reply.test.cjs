@@ -77,7 +77,7 @@ test('reply defaults: exclusions all on, zh+ja post language, auto-like on', () 
     const text = fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
     assert.match(text, /replyPostLanguage: \['zh', 'ja'\]/, file);
     assert.match(text, /autoLike: true/, file);
-    assert.match(text, /fullReplyExclude: \['non-blue', 'text-only', 'mutual'\]/, file);
+    assert.match(text, /fullReplyExclude: \['non-blue', 'text-only', 'image-only', 'mutual'\]/, file);
   }
   const background = fs.readFileSync(path.join(__dirname, '..', 'background.js'), 'utf8');
   // Existing installs get the new defaults applied exactly once.

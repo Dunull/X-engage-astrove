@@ -39,7 +39,7 @@ const DEFAULT_SETTINGS = {
   dailyLikeLimit: 100,
   dailyReplyLimit: 50,
   fullReplyPerRunLimit: 10,
-  fullReplyExclude: ['non-blue', 'text-only', 'mutual'],
+  fullReplyExclude: ['non-blue', 'text-only', 'image-only', 'mutual'],
   afterReplyLikeWaitMinMs: 2000,
   afterReplyLikeWaitMaxMs: 5000,
   fullReplyAfterDoneWaitMinMs: 2000,
@@ -172,6 +172,15 @@ async function getSettings() {
     }
     migratedFollowDefaults.aiPromptTemplates = next;
     migratedFollowDefaults.promptTemplatesV2Migrated = true;
+  }
+  if (!sync.imageOnlyExcludeMigrated) {
+    // 新增「排除纯图片帖子」默认勾选：已有安装一次性补进排除列表，之后可手动取消。
+    const currentExclude = Array.isArray(sync.fullReplyExclude)
+      ? sync.fullReplyExclude : [...DEFAULT_SETTINGS.fullReplyExclude];
+    if (!currentExclude.includes('image-only')) {
+      migratedFollowDefaults.fullReplyExclude = [...currentExclude, 'image-only'];
+    }
+    migratedFollowDefaults.imageOnlyExcludeMigrated = true;
   }
   if (!sync.replyDefaultsMigrated) {
     migratedFollowDefaults.fullReplyExclude = [...DEFAULT_SETTINGS.fullReplyExclude];

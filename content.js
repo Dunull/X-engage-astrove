@@ -40,7 +40,7 @@
     dailyLikeLimit: 100,
     dailyReplyLimit: 50,
     fullReplyPerRunLimit: 10,
-    fullReplyExclude: ['non-blue', 'text-only', 'mutual'],
+    fullReplyExclude: ['non-blue', 'text-only', 'image-only', 'mutual'],
     afterReplyLikeWaitMinMs: 2000,
     afterReplyLikeWaitMaxMs: 5000,
     fullReplyAfterDoneWaitMinMs: 2000,
@@ -3072,6 +3072,17 @@
     MUTUAL_FOLLOW_HASHTAG_RE.lastIndex = 0;
     if (exclusions.has('text-only') && !article.querySelector('[data-testid="tweetPhoto"], [data-testid="videoPlayer"], [data-testid="card.wrapper"], [data-testid="card.layoutLarge.media"], [data-testid="card.layoutSmall.media"]')) {
       return '纯文字帖子';
+    }
+    if (exclusions.has('image-only')
+      && article.querySelector('[data-testid="tweetPhoto"]')
+      && !article.querySelector('[data-testid="videoPlayer"]')) {
+      // 纯图片：有图片、无视频，且正文去掉链接/话题/提及/表情符号后没有实质文字；
+      // 图文帖（有正文）不算纯图片，照常回复。
+      const meaningful = text
+        .replace(/https?:\/\/\S+/gu, '')
+        .replace(/[#@][\p{L}\p{N}_]+/gu, '')
+        .replace(/[\s\p{P}\p{S}\p{Extended_Pictographic}]/gu, '');
+      if (!meaningful) return '纯图片帖子';
     }
     return '';
   }
