@@ -486,3 +486,5 @@ input:focus,textarea:focus,select:focus{border-color:#c9a3e8;box-shadow:0 0 0 3p
 .settings-card .field:has(>select+textarea)>span{align-self:center;grid-row:1}
 .settings-card .field:has(>select+textarea)>select{grid-row:1}
 .settings-card .field:has(>select+textarea)>textarea{grid-row:2}
+#badge-icon-options{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#badge-icon-options .badge-style-option{white-space:nowrap;overflow:hidden}
