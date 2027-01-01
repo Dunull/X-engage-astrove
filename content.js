@@ -3286,10 +3286,10 @@
       const waitMs = Math.max(0, Number(flow?.nextAllowedAt || 0) - Date.now());
       if (waitMs > 0) {
         setAutomationStep('follow', 7);
-        return `等待约 ${Math.ceil(waitMs / 1000)} 秒后继续裂变随机蓝 V 账号 · 已关注 ${followedCount} · ${seedNote}`;
+        return `等待约 ${Math.ceil(waitMs / 1000)} 秒后继续从已认证关注者裂变 · 已关注 ${followedCount} · ${seedNote}`;
       }
       setAutomationStep('follow', 1);
-      return `正在随机裂变蓝 V 账号（${followFilterSummary()}）· 已关注 ${followedCount} · ${seedNote}`;
+      return `正在从已认证关注者裂变蓝 V 账号（${followFilterSummary()}）· 已关注 ${followedCount} · ${seedNote}`;
     }
     const waitMs = Math.max(0, nextVisibleFollowAt - Date.now());
     if (waitMs > 0) {
@@ -5691,6 +5691,13 @@
   const FOLLOW_MAX_EXPANSION_PER_SEED = 40;
   const FOLLOW_FOLLOWER_PAGE_SIZE = 100;
   const FOLLOW_IDLE_RETRY_MS = 45000;
+  // 第一层种子池 = 自己的已认证关注者：每轮最多翻 5 页（每页 100 人）筛
+  // 符合地区条件的蓝 V 作者作种子，游标保存在 flow 中，队列空了继续筛
+  // 下一批；全池翻完仍无合格种子时才走关键词搜索兜底，且 10 分钟内不
+  // 重复全池扫描（期间直接搜索，到期后先回种子池复查）。
+  const FOLLOW_OWN_SEED_MAX_PAGES = 5;
+  const FOLLOW_OWN_SEED_BATCH = 20;
+  const FOLLOW_OWN_SEED_NONE_RETRY_MS = 10 * 60 * 1000;
   // 简介含回关/互关关键词的账号优先，刷粉/广告类简介直接跳过；
   // 粉丝上限、关注上限及关注/粉丝比例均可在自动化设置中调整。
   const FOLLOW_MUTUAL_BIO_RE = /フォロバ|ブルバ|相互|互关|互關|回关|回關|follow\s*back|followback|f4f|follow4follow|folback/i;
@@ -5777,6 +5784,27 @@
     return { ok: true, reason: '', mutual: FOLLOW_MUTUAL_BIO_RE.test(String(profile.description || '')) };
   }
 
+  // 种子作者的筛选只看个人蓝 V + 已选地区（+非受保护/非广告简介）：
+  // 粉丝数、关注数与比例上限是「要关注的目标」的条件，不该把日区大作者
+  // 挡在种子池外——裂变正是进他的认证粉丝列表里找符合条件的目标。
+  function evaluateFollowSeed(profile) {
+    if (!profile || !profile.handle) return { ok: false, reason: 'profile-unavailable' };
+    if (!profile.verified) return { ok: false, reason: 'not-blue-v', log: '未检测到蓝 V' };
+    if (/organization|government/i.test(String(profile.verifiedType || ''))) {
+      return { ok: false, reason: 'not-verified-individual', log: '不是个人蓝 V' };
+    }
+    if (profile.protected) return { ok: false, reason: 'protected', log: '受保护账号无法作种子' };
+    const candidateRegion = followRegionOf(profile);
+    if (!followFilters().region.includes(candidateRegion)) {
+      const name = { zh: '中文', ja: '日文', en: '英文' }[candidateRegion] || '无法识别';
+      return { ok: false, reason: 'region-mismatch', log: `博主语言为${name}，不符合已选地区筛选` };
+    }
+    if (FOLLOW_SPAM_BIO_RE.test(String(profile.description || ''))) {
+      return { ok: false, reason: 'spam-bio', log: '简介疑似刷粉或广告' };
+    }
+    return { ok: true, reason: '' };
+  }
+
   let followProfileCache = null;
 
   function loadFollowProfileCache() {
@@ -5834,10 +5862,10 @@
     return profile;
   }
 
-  async function fetchFollowFollowers(handle, count = FOLLOW_FOLLOWER_PAGE_SIZE) {
+  async function fetchFollowFollowers(handle, count = FOLLOW_FOLLOWER_PAGE_SIZE, cursor = '') {
     const normalized = validHandle(handle);
     if (!normalized) return null;
-    const response = await requestBridge('XEE_FX_FOLLOWERS', { handle: normalized, count }, 20000);
+    const response = await requestBridge('XEE_FX_FOLLOWERS', { handle: normalized, count, cursor: cursor || '' }, 20000);
     if (!response?.ok || !Array.isArray(response.users)) return null;
     const cache = loadFollowProfileCache();
     const now = Date.now();
@@ -5903,6 +5931,9 @@
     if (!Number(safe.nextAllowedAt)) safe.nextAllowedAt = 0;
     if (!Number(safe.lastFollowAt)) safe.lastFollowAt = 0;
     if (!Number(safe.seedEnteredAt)) safe.seedEnteredAt = 0;
+    // 第一层种子池（自己的已认证关注者）的翻页游标与「全池无合格」冷却。
+    if (typeof safe.ownSeedCursor !== 'string') safe.ownSeedCursor = '';
+    if (!Number(safe.ownSeedNoneUntil)) safe.ownSeedNoneUntil = 0;
     safe.version = 3;
     safe.kind = 'fission';
     return safe;
@@ -5925,6 +5956,8 @@
       phaseStartedAt: 0,
       scrollAttempts: 0,
       seedEnteredAt: 0,
+      ownSeedCursor: '',
+      ownSeedNoneUntil: 0,
       nextAllowedAt: 0,
       lastFollowAt: 0,
       lastResult: '',
@@ -5966,8 +5999,9 @@
     return RESERVED_PROFILE_HANDLES.has(handle) ? '' : handle;
   }
 
-  // 自己的认证关注者页不是裂变目标页：全自动关注只能在目标种子账号的
-  // 关注者列表里找人，停在自己页面时必须离开去目标种子/搜索，不能原地滚动。
+  // 自己的已认证关注者是第一层种子池（经接口翻页筛选，不在页面上滚动
+  // 扫描）；要关注的目标在种子作者的认证粉丝列表里找。停在自己页面时
+  // 从种子池选出符合地区条件的作者后导航去他的认证粉丝列表。
   function isOwnSeedPageHandle(handle) {
     const normalized = validHandle(handle);
     return Boolean(normalized && ownHandleSet().has(normalized));
@@ -6368,9 +6402,10 @@
     return candidates[candidates.length - 1];
   }
 
-  // 全自动关注只从目标合格蓝 V 种子的关注者列表裂变；没有种子/种子耗尽时
-  // 转为随机多关键词搜索发现新种子。自己账号永不作种子，也不在自己的
-  // 认证关注者页面扫描滚动。
+  // 全自动关注裂变链：自己的已认证关注者（第一层种子池）→ 筛出符合地区
+  // 条件的蓝 V 作者作种子 → 进他的认证粉丝列表关注符合条件的目标，新找到
+  // 的合格作者入种子队列逐层继续；种子队列空了回自己的认证关注者筛下一
+  // 批，全池无合格种子时才用关键词搜索兜底。不在自己页面滚动扫描。
   async function processFissionFollowFlow(flow) {
     automationHeartbeat('follow');
     if (!pageAutomation.autoFollowFull) return;
@@ -6402,9 +6437,9 @@
     }
 
     if (isOwnSeedPageHandle(seed)) {
-      // 旧版本把自己账号当初始种子，流程会停在自己的认证关注者页一直滚动，
-      // 永远进不了目标种子的粉丝列表。这里清掉自己种子并立刻前往目标种子
-      // （无种子时走搜索发现），绝不在自己页面扫描/滚动。
+      // 自己的已认证关注者是第一层种子池：经接口翻页筛出符合地区条件的
+      // 作者作种子，再导航去他的认证粉丝列表裂变；不在自己页面滚动扫描，
+      // 自己账号本身不作种子。
       flow.seeds = flow.seeds.filter((handle) => !isOwnSeedPageHandle(handle));
       flow.phase = 'idle';
       flow.phaseHandle = '';
@@ -6412,8 +6447,8 @@
       flow.seedEnteredAt = 0;
       flow.nextAllowedAt = 0;
       saveFollowFlow(flow);
-      bridgeSend('XEE_LOG', { line: '全自动关注已离开自己的认证关注者页面，前往目标种子账号的关注者列表' });
-      setFollowAutomationStatusNotice('正在前往目标种子账号的关注者列表…', 12000);
+      bridgeSend('XEE_LOG', { line: '全自动关注从自己的已认证关注者中筛选种子作者，前往其认证粉丝列表裂变' });
+      setFollowAutomationStatusNotice('正在从自己的已认证关注者中筛选种子作者…', 12000);
       await maybeStartFissionFlow(flow);
       return;
     }
@@ -6435,7 +6470,7 @@
 
     {
       const seedProfile = await fetchFollowProfile(seed).catch(() => null);
-      const seedEvaluation = seedProfile && evaluateFollowCandidate(seedProfile);
+      const seedEvaluation = seedProfile && evaluateFollowSeed(seedProfile);
       if (!seedEvaluation?.ok) {
         if (!flow.failedSeeds.includes(seed)) flow.failedSeeds.push(seed);
         flow.seeds = flow.seeds.filter((handle) => validHandle(handle) !== seed);
@@ -6668,7 +6703,7 @@
     flow.nextAllowedAt = 0;
     saveFollowFlow(flow);
     setAutomationStep('follow', 1);
-    setFollowAutomationStatusNotice(`没有可继续裂变的种子，正在随机搜索「${term}」用户…`, 12000);
+    setFollowAutomationStatusNotice(`自己的已认证关注者中没有符合条件的种子，正在随机搜索「${term}」用户…`, 12000);
     try { location.assign(url.href); } catch (_) { location.href = url.href; }
     return true;
   }
@@ -6716,30 +6751,104 @@
     return false;
   }
 
+  function ownFollowHandle() {
+    return validHandle(currentUserHandle())
+      || validHandle(String(settings.ownHandles || '').split(/[\s,;]+/u)[0]);
+  }
+
+  // 第一层种子池补给：翻自己的已认证关注者列表，筛出符合已选地区条件的
+  // 个人蓝 V 作者加入种子队列。游标保存在 flow 中分批推进，队列空了继续
+  // 筛下一批；已在队列/已耗尽（failedSeeds）/自己账号一律跳过防重复。
+  // 返回 { added, exhausted, failed }：exhausted 表示全池已翻完；
+  // failed 表示接口失败（不等于没有合格种子，不能据此走搜索兜底）。
+  async function replenishSeedsFromOwnVerifiedFollowers(flow) {
+    if (Date.now() < Number(flow.ownSeedNoneUntil || 0)) {
+      return { added: 0, exhausted: true, failed: false };
+    }
+    const own = ownFollowHandle();
+    if (!own) return { added: 0, exhausted: false, failed: true };
+    let added = 0;
+    let scanned = 0;
+    for (let page = 0; page < FOLLOW_OWN_SEED_MAX_PAGES; page += 1) {
+      if (flow.seeds.length >= FOLLOW_MAX_SEEDS || added >= FOLLOW_OWN_SEED_BATCH) break;
+      automationHeartbeat('follow');
+      const list = await fetchFollowFollowers(own, FOLLOW_FOLLOWER_PAGE_SIZE, flow.ownSeedCursor || '')
+        .catch(() => null);
+      if (!list) {
+        saveFollowFlow(flow);
+        return { added, exhausted: false, failed: added === 0 };
+      }
+      scanned += list.users.length;
+      for (const user of list.users) {
+        if (flow.seeds.length >= FOLLOW_MAX_SEEDS || added >= FOLLOW_OWN_SEED_BATCH) break;
+        const handle = validHandle(user?.handle);
+        if (!handle || isOwnSeedPageHandle(handle)) continue;
+        if (flow.seeds.includes(handle) || flow.failedSeeds.includes(handle)) continue;
+        if (!evaluateFollowSeed({ ...user, handle }).ok) continue;
+        flow.seeds.push(handle);
+        added += 1;
+      }
+      flow.ownSeedCursor = list.cursor || '';
+      saveFollowFlow(flow);
+      if (!list.cursor) {
+        // 全池翻完：游标归零，下次从头筛新一批（已耗尽种子靠 failedSeeds
+        // 跳过）；本轮一个合格都没有则记冷却，期间才允许关键词搜索兜底。
+        flow.ownSeedCursor = '';
+        if (!added) flow.ownSeedNoneUntil = Date.now() + FOLLOW_OWN_SEED_NONE_RETRY_MS;
+        saveFollowFlow(flow);
+        if (added) {
+          bridgeSend('XEE_LOG', { line: `裂变：从自己的已认证关注者中筛出 ${added} 个合格种子作者（本批扫描 ${scanned} 人）` });
+        }
+        return { added, exhausted: true, failed: false };
+      }
+    }
+    if (added) {
+      bridgeSend('XEE_LOG', { line: `裂变：从自己的已认证关注者中筛出 ${added} 个合格种子作者（本批扫描 ${scanned} 人）` });
+    }
+    saveFollowFlow(flow);
+    return { added, exhausted: false, failed: false };
+  }
+
   async function maybeStartFissionFlow(flow) {
     automationHeartbeat('follow');
     if (!pageAutomation.autoFollowFull) return false;
     if (followCooldownRemainingMs() > 0) return false;
     if (Date.now() < Number(flow.nextAllowedAt || 0)) return false;
     const currentSeedPage = seedFollowersPageHandle();
-    // 已在目标种子的关注者页时由 processFissionFollowFlow 处理；停在自己的
-    // 认证关注者页时必须继续选目标并导航离开，不能原地滚动。
+    // 已在种子作者的认证粉丝页时由 processFissionFollowFlow 处理；停在
+    // 自己的已认证关注者页时从第一层种子池选种子并导航去他的列表。
     if (currentSeedPage && !isOwnSeedPageHandle(currentSeedPage)) return false;
 
-    // 自己账号永不作为裂变种子（旧版本残留的自己种子一并清掉）。
+    // 自己账号本身不作种子（旧版本残留的自己种子一并清掉）。
     flow.seeds = flow.seeds.filter((handle) => !isOwnSeedPageHandle(handle));
-    const pool = flow.seeds.map((seed) => validHandle(seed)).filter((handle) =>
+    let pool = flow.seeds.map((seed) => validHandle(seed)).filter((handle) =>
       handle && !isOwnSeedPageHandle(handle) && !flow.failedSeeds.includes(handle));
     if (!pool.length) {
-      // 没有目标种子时走搜索发现新种子，绝不回退到自己的关注者列表。
-      return startFollowDiscoverySearch(flow);
+      // 种子队列空：先回自己的已认证关注者筛下一批种子作者；只有全池
+      // 没有符合条件的，才用关键词搜索兜底。接口失败/还没翻完则稍后
+      // 继续筛，不提前搜索。
+      const replenished = await replenishSeedsFromOwnVerifiedFollowers(flow);
+      pool = flow.seeds.map((seed) => validHandle(seed)).filter((handle) =>
+        handle && !isOwnSeedPageHandle(handle) && !flow.failedSeeds.includes(handle));
+      if (!pool.length) {
+        if (replenished.exhausted && !replenished.failed) {
+          bridgeSend('XEE_LOG', { line: '自己的已认证关注者中没有符合条件的种子作者，改用关键词搜索兜底' });
+          return startFollowDiscoverySearch(flow);
+        }
+        flow.nextAllowedAt = Date.now() + jitterDelay(replenished.failed ? 15000 : 1200);
+        saveFollowFlow(flow);
+        setFollowAutomationStatusNotice(replenished.failed
+          ? '读取自己的已认证关注者失败，稍后重试筛选种子…'
+          : '正在从自己的已认证关注者中筛选种子作者…', 8000);
+        return false;
+      }
     }
 
     const seed = validHandle(pool[Math.floor(Math.random() * pool.length)]);
     if (!seed) return false;
     {
       const seedProfile = await fetchFollowProfile(seed).catch(() => null);
-      const seedEvaluation = seedProfile && evaluateFollowCandidate(seedProfile);
+      const seedEvaluation = seedProfile && evaluateFollowSeed(seedProfile);
       if (!seedEvaluation?.ok) {
         if (!flow.failedSeeds.includes(seed)) flow.failedSeeds.push(seed);
         flow.seeds = flow.seeds.filter((handle) => validHandle(handle) !== seed);
@@ -6762,7 +6871,7 @@
         if (added >= FOLLOW_MAX_EXPANSION_PER_SEED) break;
         const handle = validHandle(user?.handle);
         if (!handle) continue;
-        const evaluation = evaluateFollowCandidate({ ...user, handle });
+        const evaluation = evaluateFollowSeed({ ...user, handle });
         if (!evaluation.ok) continue;
         if (flow.seeds.includes(handle) || flow.failedSeeds.includes(handle)) continue;
         flow.seeds.push(handle);
