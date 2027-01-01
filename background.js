@@ -20,7 +20,7 @@ const DEFAULT_SETTINGS = {
   aiSysPrompt: 'あなたはSNSを利用する普通のユーザーです。自然で親しみやすい日本語の返信を一文だけ作成してください。返信本文のみを出力し、最大{max}文字、引用符・絵文字・ハッシュタグ・文末の句点は使わないでください。',
   aiPromptTemplates: [
     { id: 'default', name: '默认评论', prompt: '[推文内容]\n\n为我生成针对该推文的{count}条评论，每条评论用代码块包裹' },
-    { id: 'short', name: '短评（15字内）', prompt: '[推文内容]\n\n生成{count}条15字以内的口语短评，每条用代码块包裹' },
+    { id: 'short', name: '短评（{max}字内）', prompt: '[推文内容]\n\n生成{count}条{max}字以内的口语短评，每条用代码块包裹' },
     { id: 'friendly', name: '友好互动', prompt: '[推文内容]\n\n生成{count}条友好、真诚的互动评论，每条用代码块包裹' },
     { id: 'question', name: '提问引导', prompt: '[推文内容]\n\n生成{count}条能引导讨论的提问式评论，每条用代码块包裹' },
   ],
@@ -941,7 +941,3 @@ ext.runtime.onMessage.addListener((message, sender, sendResponse) => {
   return true;
 });
 
-ext.commands.onCommand.addListener(async (command) => {
-  const [tab] = await ext.tabs.query({ active: true, currentWindow: true });
-  if (tab?.id) ext.tabs.sendMessage(tab.id, { type: 'XEE_COMMAND', command }).catch(() => {});
-});

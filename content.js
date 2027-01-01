@@ -21,7 +21,7 @@
     aiSysPrompt: 'あなたはSNSを利用する普通のユーザーです。自然で親しみやすい日本語の返信を一文だけ作成してください。返信本文のみを出力し、最大{max}文字、引用符・絵文字・ハッシュタグ・文末の句点は使わないでください。',
     aiPromptTemplates: [
       { id: 'default', name: '默认评论', prompt: '[推文内容]\n\n为我生成针对该推文的{count}条评论，每条评论用代码块包裹' },
-      { id: 'short', name: '短评（15字内）', prompt: '[推文内容]\n\n生成{count}条15字以内的口语短评，每条用代码块包裹' },
+      { id: 'short', name: '短评（{max}字内）', prompt: '[推文内容]\n\n生成{count}条{max}字以内的口语短评，每条用代码块包裹' },
       { id: 'friendly', name: '友好互动', prompt: '[推文内容]\n\n生成{count}条友好、真诚的互动评论，每条用代码块包裹' },
       { id: 'question', name: '提问引导', prompt: '[推文内容]\n\n生成{count}条能引导讨论的提问式评论，每条用代码块包裹' },
     ],
@@ -115,7 +115,9 @@
   // 共用一个页面，但各自有独立状态；全局页面锁带 owner + generation + deadline。
   // 旧实现是单个布尔锁 + 固定优先级：任一 await 不结束就全卡死，终态/等待中的
   // 高优先级功能还会饿死其他功能。这里改为：心跳看门狗判定卡住并释放锁、
-  // 终态/等待/退避一律让行、多功能可运行时轮转、失败指数退避（上限 60 秒）。
+  // 终态/等待/退避一律让行、失败指数退避（上限 60 秒）。全自动关注与全自动
+  // 回复可同时开启：关注优先，平台关注冷却期间才启动回复；冷却结束时若一条
+  // 回复已在进行则先让它完整收尾，再恢复关注，避免中途丢弃草稿/发送状态。
   // relation 同时代表一键回关与一键取关（共用 relationTick/RELATION_SPECS），
   // follow 同时代表全自动关注裂变与基础 settings.autoFollow，manual 是手动处理。
   const AUTOMATION_FEATURE_ORDER = ['relation', 'follow', 'reply'];
@@ -162,8 +164,6 @@
   const automationScheduler = {
     // 全局页面锁：{ owner, generation, acquiredAt, deadline } 或 null。
     lock: null,
-    // 轮转游标：下一次优先考虑 AUTOMATION_FEATURE_ORDER[cursor]。
-    cursor: 0,
     // 长真人暂停延后到此时刻再跑下一次自动化（不占锁，状态行可见）。
     pauseUntil: 0,
     // tick 顶层异常的退避，避免 interval 每轮重复抛错刷屏。
@@ -630,9 +630,6 @@
       if (resolve) resolve(message);
     } else if (message.type === 'XEE_COMMAND') {
       handleCommand(message.command);
-    } else if (message.type === 'XEE_COMMAND_NOTICE') {
-      const label = message.command === 'toggle-auto-like' ? '全自动回复后自动点赞' : '自动生成回复草稿';
-      showToast(`${label}已${message.value ? '开启' : '关闭'}`, 'info');
     }
   });
 
@@ -3093,12 +3090,17 @@
     return `请使用与帖子相同的语言（${label}）回复，不要使用其他语言。`;
   }
 
+  function maxReplyChars() {
+    const value = Math.round(Number(settings.maxChars));
+    return Number.isFinite(value) && value > 0 ? Math.min(280, value) : 15;
+  }
+
   function getTemplateText(template, requestedCount = settings.aiReplyCount) {
     const prompt = String(template?.prompt || '为该推文生成{count}条自然评论，每条放在代码块中。');
     const count = Math.max(1, Math.min(10, Number(requestedCount) || 5));
     return prompt
       .replaceAll('{count}', String(count))
-      .replaceAll('{max}', String(Number(settings.maxChars) || 15));
+      .replaceAll('{max}', String(maxReplyChars()));
   }
 
   function candidateCountInstruction(requestedCount) {
@@ -3113,7 +3115,7 @@
 
   function getAiSystemPrompt(language = null, requestedCount = settings.aiReplyCount) {
     let base = String(settings.aiSysPrompt || SETTINGS_DEFAULTS.aiSysPrompt)
-      .replaceAll('{max}', String(Number(settings.maxChars) || 15));
+      .replaceAll('{max}', String(maxReplyChars()));
     const instruction = replyLanguageInstruction(language);
     const mode = replyLanguageMode();
     if (mode === 'en' || mode === 'ja') {
@@ -3476,7 +3478,9 @@
     const cooldown = followCooldownRemainingMs();
     if (cooldown > 0) {
       setAutomationStep('follow', 6);
-      return `平台冷却中，约 ${Math.ceil(cooldown / 1000)} 秒后继续`;
+      return pageAutomation.autoReplyFull
+        ? `平台冷却中，约 ${Math.ceil(cooldown / 1000)} 秒后继续关注 · 冷却期间全自动回复中`
+        : `平台冷却中，约 ${Math.ceil(cooldown / 1000)} 秒后继续`;
     }
     const flow = readFollowFlow();
     if (pageAutomation.autoFollowFull) {
@@ -3543,8 +3547,12 @@
       return '全自动关注正在使用当前标签页，回复扫描暂时等待';
     }
     setAutomationStep('reply', 1);
+    if (pageAutomation.autoFollowFull && pageAutomation.autoReplyFull
+      && followCooldownRemainingMs() <= 0) {
+      return `全自动关注优先中，平台冷却时自动开始回复 · ${runProgress}`;
+    }
     return isHomeTimelineRoute()
-      ? `正在扫描时间线，寻找符合条件的帖子 · ${runProgress}`
+      ? `正在扫描时间线，寻找符合条件的帖子${pageAutomation.autoFollowFull ? '（关注冷却期间）' : ''} · ${runProgress}`
       : `等待返回时间线或恢复当前回复流程 · ${runProgress}`;
   }
 
@@ -7146,7 +7154,10 @@
       }
     }
 
-    const seed = validHandle(pool[Math.floor(Math.random() * pool.length)]);
+    const resumeSeed = flow.phase === 'seed-page' ? validHandle(flow.phaseHandle) : '';
+    const seed = resumeSeed && !isOwnSeedPageHandle(resumeSeed) && !flow.failedSeeds.includes(resumeSeed)
+      ? resumeSeed
+      : validHandle(pool[Math.floor(Math.random() * pool.length)]);
     if (!seed) return false;
     {
       const seedProfile = await fetchFollowProfile(seed).catch(() => null);
@@ -8341,9 +8352,11 @@
 
   // --- 自动化调度入口 -------------------------------------------------------
   // automationTick 是 interval 持续触发的调度入口：先做看门狗检查（锁被占
-  // 也不能跳过），再按轮转顺序挑可运行功能。终态 done/empty、error 退避期、
-  // nextAllowedAt 等待期、冷却/上限等待一律让行其他功能；本轮没实际干活
-  // （idle/waiting）的功能同 tick fall-through 到下一个，不再饿死后面的功能。
+  // 也不能跳过），再按优先级挑可运行功能。终态 done/empty、error 退避期、
+  // nextAllowedAt 等待期一律让行；本轮没实际干活（idle/waiting）的功能同
+  // tick fall-through 到下一个。全自动关注+全自动回复同时开启时是明确的
+  // 模式切换：无冷却只跑关注，平台冷却期间才启动回复，冷却结束先让已在
+  // 进行的回复收尾、再恢复关注（见 followReplyMode）。
 
   function fullReplyShouldProcess() {
     const flow = readFullReplyFlow();
@@ -8358,6 +8371,48 @@
     if (feature === 'follow') return Boolean(pageAutomation.autoFollowFull || settings.autoFollow);
     if (feature === 'reply') return fullReplyShouldProcess();
     return false;
+  }
+
+  function bothFullAutomationsOn() {
+    return Boolean(pageAutomation.autoFollowFull && pageAutomation.autoReplyFull);
+  }
+
+  // 已真正开始一条回复（打开帖子到返回主页之间）：冷却中途结束也不能
+  // 把它丢下切回关注，必须先完整收尾。manual-review 不算进行中。
+  function replyFlowInProgress() {
+    const phase = String(readFullReplyFlow()?.phase || '');
+    return ['opening', 'collecting', 'preparing-reply', 'drafting', 'drafted',
+      'submitting', 'returning'].includes(phase);
+  }
+
+  function followReplyMode() {
+    if (!bothFullAutomationsOn()) return '';
+    if (replyFlowInProgress()) return 'reply-finishing';
+    if (followCooldownRemainingMs() > 0) return 'reply-cooldown';
+    return 'follow-priority';
+  }
+
+  function automationPriorityOrder() {
+    const mode = followReplyMode();
+    if (mode === 'reply-cooldown' || mode === 'reply-finishing') {
+      return ['relation', 'reply', 'follow'];
+    }
+    return ['relation', 'follow', 'reply'];
+  }
+
+  let lastFollowReplyMode = '';
+  function noteFollowReplyMode() {
+    const mode = followReplyMode();
+    if (mode === lastFollowReplyMode) return;
+    const previous = lastFollowReplyMode;
+    lastFollowReplyMode = mode;
+    if (!mode || !previous) return;
+    const line = mode === 'reply-cooldown'
+      ? '全自动关注进入平台冷却，冷却期间切换为全自动回复'
+      : mode === 'reply-finishing'
+        ? '关注冷却已结束，先完成当前回复再恢复全自动关注'
+        : '当前回复已完成，恢复全自动关注优先';
+    bridgeSend('XEE_LOG', { line });
   }
 
   // 判断某功能此刻能否运行，并把结果写回其调度状态（供状态行显示）。
@@ -8400,6 +8455,9 @@
         }
       }
     } else if (feature === 'follow') {
+      if (bothFullAutomationsOn() && replyFlowInProgress()) {
+        return settle(false, 'blocked', { blockedBy: 'reply', reason: '等待当前回复完成' });
+      }
       if (followCooldownRemainingMs() > 0) {
         return settle(false, 'waiting', { reason: '关注冷却中' });
       }
@@ -8415,6 +8473,13 @@
       const flow = readFullReplyFlow();
       if (flow?.phase === 'manual-review' && !isHomeTimelineRoute()) {
         return settle(false, 'waiting', { reason: '等待手动检查' });
+      }
+      // 双开时关注优先：没有平台冷却就不启动新的回复扫描（关注的短间隔/
+      // 滚动等待也不抢），只有冷却期间才回复；已开始的回复不受此门限制，
+      // 冷却结束也先收尾。关注本身出错退避时回复同样等待，避免两边抢页面。
+      if (bothFullAutomationsOn() && followCooldownRemainingMs() <= 0
+        && !replyFlowInProgress()) {
+        return settle(false, 'waiting', { reason: '全自动关注优先，等待平台冷却' });
       }
       // 回复框已打开/达到上限等等待在 processFullAutoReply 内快速返回 false，
       // 调度层据此同 tick 让行 follow，这里不预先拦截（上限需要它做收尾）。
@@ -8605,25 +8670,26 @@
 
       automationScheduler.tickLoopActive = true;
       try {
+        // 双开模式切换依赖冷却状态：先同步其他标签页触发的冷却（内部
+        // 2.5 秒节流），避免本页不知道已冷却还一直挡着回复。
+        if (bothFullAutomationsOn()) await syncFollowCooldownStatus();
+        noteFollowReplyMode();
         recoverStaleAutomationFlows(now);
         // 已关闭功能的残留流程清掉（与旧行为一致），不占调度。
         if (!activeRelationFeature() && readRelationFlow()) clearRelationFlow();
         if (!pageAutomation.autoFollowFull && readFollowFlow()) clearFollowFlow();
-        // 先刷新全部功能状态供状态行显示，再按轮转顺序逐个尝试：
+        // 先刷新全部功能状态供状态行显示，再按优先级逐个尝试：
         // 没干活/终态/出错的功能让行下一个，干了活就结束本 tick。
         for (const feature of AUTOMATION_FEATURE_ORDER) automationEligibility(feature, now);
-        const order = AUTOMATION_FEATURE_ORDER.map((_, index) =>
-          AUTOMATION_FEATURE_ORDER[(automationScheduler.cursor + index) % AUTOMATION_FEATURE_ORDER.length]);
-        for (const feature of order) {
+        for (const feature of automationPriorityOrder()) {
           if (automationScheduler.lock) break;
           const eligibility = automationEligibility(feature);
           if (!eligibility.eligible) continue;
           const result = await runAutomationFeature(feature);
           if (!result.ran) break;
-          automationScheduler.cursor = (AUTOMATION_FEATURE_ORDER.indexOf(feature) + 1)
-            % AUTOMATION_FEATURE_ORDER.length;
           if (result.worked) break;
         }
+        noteFollowReplyMode();
         automationScheduler.tickFailures = 0;
         automationScheduler.tickNextAllowedAt = 0;
       } finally {

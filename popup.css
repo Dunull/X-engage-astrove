@@ -87,11 +87,7 @@ button { cursor: pointer; }
 .page-automation-toggle[data-state="enabled"] { color: #fff; border-color: #684abf; background: #684abf; }
 .page-automation-toggle[data-state="enabled"]:hover { border-color: #583ba9; background: #583ba9; }
 .page-automation-toggle:disabled { opacity: .55; cursor: not-allowed; }
-.shortcut-card { display: grid; grid-template-columns: 1fr 1fr; gap: 7px 8px; margin-top: 12px; padding: 11px 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
-.shortcut-label { grid-column: 1 / -1; margin-bottom: 1px; color: #736b79; font-size: var(--xee-font-size-10px, 12px); font-weight: 750; }
-.shortcut-card > div { display: flex; align-items: center; gap: 3px; color: var(--muted); font-size: var(--xee-font-size-9px, 10.8px); white-space: nowrap; }
 kbd { min-width: 20px; padding: 2px 4px; border: 1px solid #e6e1e8; border-radius: 4px; color: #5c5366; background: #faf9fb; font: 700 var(--xee-font-size-8px, 9.6px)/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; text-align: center; }
-.shortcut-card b { color: #aaa3af; font-size: var(--xee-font-size-8px, 9.6px); font-weight: 500; }
 .fine-print, .safety-note { margin: 11px 2px 1px; color: #8c8690; font-size: var(--xee-font-size-10px, 12px); line-height: 1.45; }
 .section-heading { display: flex; align-items: center; justify-content: space-between; margin: 1px 1px 14px; }
 .section-heading h2 { font-size: var(--xee-font-size-18px, 21.6px); }
@@ -188,7 +184,6 @@ input::placeholder, textarea::placeholder { color: #b5afb9; }
 .overview-status-row strong[data-state="enabled"] { color: #3b8a58; }
 .overview-status-row strong[data-state="disabled"] { color: #938d98; }
 .automation-actions { margin: 9px 0 1px; }
-.shortcut-card { background: var(--card); }
 .field-warning { color: var(--danger) !important; font-weight: 650 !important; }
 .follow-cooldown { margin: -2px 0 9px; padding: 8px 10px; border: 1px solid #edd8c5; border-radius: 8px; color: #8a5625; background: #fff8ee; font-size: var(--xee-font-size-10px, 12px); font-weight: 650; }
 #overview-follow-cooldown[data-state="active"] { color: #a15a29; }
@@ -236,13 +231,11 @@ input::placeholder, textarea::placeholder { color: #b5afb9; }
 :root[data-theme="dark"] .overview-status-card,
 :root[data-theme="dark"] .quick-controls,
 :root[data-theme="dark"] .settings-card,
-:root[data-theme="dark"] .shortcut-card,
 :root[data-theme="dark"] .logs-panel { border-color: var(--line); background: var(--card); }
 :root[data-theme="dark"] .stat-icon.violet { color: #c0aaff; background: #30283f; }
 :root[data-theme="dark"] .stat-icon.orange { color: #f0aa79; background: #3a2a22; }
 :root[data-theme="dark"] .stat-card small,
-:root[data-theme="dark"] .overview-status-row,
-:root[data-theme="dark"] .shortcut-card > div { color: #aaa3b0; }
+:root[data-theme="dark"] .overview-status-row { color: #aaa3b0; }
 :root[data-theme="dark"] .overview-status-row { border-color: var(--line); }
 :root[data-theme="dark"] .overview-status-row strong { color: #d3ccd8; }
 :root[data-theme="dark"] .overview-status-row strong[data-state="disabled"] { color: #a19aa6; }
@@ -266,7 +259,6 @@ input::placeholder, textarea::placeholder { color: #b5afb9; }
 :root[data-theme="dark"] .page-automation-toggle[data-state="enabled"] { color: #fff; border-color: #7153bf; background: #7153bf; }
 :root[data-theme="dark"] .page-automation-toggle[data-state="enabled"]:hover { border-color: #8062ce; background: #8062ce; }
 :root[data-theme="dark"] kbd { border-color: #48434e; color: #ded8e6; background: #2a2730; }
-:root[data-theme="dark"] .shortcut-label,
 :root[data-theme="dark"] .diagnostics,
 :root[data-theme="dark"] .diagnostics strong,
 :root[data-theme="dark"] .logs-title { color: #c1bac8; }
@@ -368,7 +360,6 @@ input:focus,textarea:focus,select:focus{border-color:#c9a3e8;box-shadow:0 0 0 3p
 .reply-exclude-options label{flex:1 1 0;min-width:0;justify-content:center;padding:5px 4px;text-align:center;white-space:nowrap}
 .overview-status-list{display:grid;grid-template-columns:1fr 1fr;gap:0 14px;margin-top:2px}
 .overview-status-row{min-height:26px;border-top-color:#f7eef4}
-.shortcut-card{margin-top:8px;padding:8px 10px;border-radius:14px;gap:5px 8px}
 .button-row{margin-top:8px;gap:7px}
 .button-stack{gap:6px;margin-top:7px}
 .logs-panel{border-radius:14px}
@@ -382,7 +373,6 @@ input:focus,textarea:focus,select:focus{border-color:#c9a3e8;box-shadow:0 0 0 3p
 :root[data-theme="dark"] .tabs{background:#2e2438}
 :root[data-theme="dark"] .tab:hover{background:rgba(255,255,255,.06)}
 :root[data-theme="dark"] .settings-card,:root[data-theme="dark"] .overview-status-card,
-:root[data-theme="dark"] .stat-card,:root[data-theme="dark"] .shortcut-card{box-shadow:none}
 :root[data-theme="dark"] .control-row,:root[data-theme="dark"] .overview-status-row{border-color:#3d3149}
 :root[data-theme="dark"] input[type="text"],:root[data-theme="dark"] input[type="url"],
 :root[data-theme="dark"] input[type="password"],:root[data-theme="dark"] input[type="number"],

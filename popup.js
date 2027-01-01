@@ -16,7 +16,7 @@ const DEFAULTS = {
   aiSysPrompt: 'あなたはSNSを利用する普通のユーザーです。自然で親しみやすい日本語の返信を一文だけ作成してください。返信本文のみを出力し、最大{max}文字、引用符・絵文字・ハッシュタグ・文末の句点は使わないでください。',
   aiPromptTemplates: [
     { id: 'default', name: '默认评论', prompt: '[推文内容]\n\n为我生成针对该推文的{count}条评论，每条评论用代码块包裹' },
-    { id: 'short', name: '短评（15字内）', prompt: '[推文内容]\n\n生成{count}条15字以内的口语短评，每条用代码块包裹' },
+    { id: 'short', name: '短评（{max}字内）', prompt: '[推文内容]\n\n生成{count}条{max}字以内的口语短评，每条用代码块包裹' },
     { id: 'friendly', name: '友好互动', prompt: '[推文内容]\n\n生成{count}条友好、真诚的互动评论，每条用代码块包裹' },
     { id: 'question', name: '提问引导', prompt: '[推文内容]\n\n生成{count}条能引导讨论的提问式评论，每条用代码块包裹' },
   ],
@@ -25,6 +25,7 @@ const DEFAULTS = {
   replyLanguageMode: 'ja',
   replyPostLanguage: ['zh', 'ja'],
   aiReplyCount: 5,
+  maxChars: 15,
   uiFontScale: 1.2,
   autoLike: true,
   autoReplyDraft: false,
@@ -290,6 +291,7 @@ function fillForm() {
   setValue('ai-provider', settings.aiProvider);
   setValue('ai-model', settings.aiModel);
   setValue('ai-count', settings.aiReplyCount);
+  setValue('ai-max-chars', Math.max(1, Math.min(280, Number(settings.maxChars) || 15)));
   setValue('ai-base-url', settings.aiBaseUrl);
   setValue('ollama-url', settings.aiOllamaUrl);
   setValue('ollama-model', settings.aiOllamaModel);
@@ -439,6 +441,7 @@ function buildAiPatch() {
     aiOllamaUrl: $('ollama-url').value.trim() || settings.aiOllamaUrl,
     aiOllamaModel: $('ollama-model').value.trim() || settings.aiOllamaModel,
     aiReplyCount: Math.max(1, Math.min(10, Number($('ai-count').value) || 5)),
+    maxChars: Math.max(1, Math.min(280, Math.round(Number($('ai-max-chars').value) || 15))),
     aiSysPrompt: $('system-prompt').value.trim() || DEFAULTS.aiSysPrompt,
     aiPromptTemplates: templateList,
     aiSelectedPromptId: selectedTemplateId,
@@ -720,7 +723,7 @@ function onSettingChanged(id, group, immediate) {
 }
 
 const AUTO_SAVE_GROUPS = {
-  ai: ['ai-provider', 'ai-model', 'ai-count', 'ai-base-url', 'ollama-url', 'ollama-model', 'ai-key', 'system-prompt', 'prompt-template', 'prompt-text', 'temporary-chat'],
+  ai: ['ai-provider', 'ai-model', 'ai-count', 'ai-max-chars', 'ai-base-url', 'ollama-url', 'ollama-model', 'ai-key', 'system-prompt', 'prompt-template', 'prompt-text', 'temporary-chat'],
   automation: ['auto-like', 'auto-draft', 'reply-language-mode', 'reply-post-language-auto', 'reply-post-language-en', 'reply-post-language-zh', 'reply-post-language-ja', 'reply-post-language-other', 'follow-region-zh', 'follow-region-ja', 'follow-region-en', 'daily-like-limit', 'daily-reply-limit', 'full-reply-per-run-limit', 'full-reply-exclude-blue', 'full-reply-exclude-text-only', 'full-reply-exclude-mutual', 'own-handles', 'blocked-user-ids', 'enter-min', 'enter-max', 'after-reply-like-min', 'after-reply-like-max', 'humanize-actions', 'human-action-min', 'human-action-max', 'human-pause-min', 'human-pause-max', 'human-idle-min', 'human-idle-max', 'auto-follow', 'follow-max-followers', 'follow-max-following', 'follow-min-ratio', 'follow-interval', 'follow-cooldown-min', 'follow-cooldown-max', 'unfollow-max-per-run'],
   display: ['theme-mode', 'font-scale', 'leaderboard-enabled', 'leaderboard-count', 'stalled-threshold', 'trending-threshold', 'viral-threshold', 'high-reply-rate', 'high-retweet-rate', 'high-like-rate', 'badge-style'],
 };

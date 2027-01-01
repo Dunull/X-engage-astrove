@@ -107,19 +107,6 @@
     }
   });
 
-  async function handleShortcut(command) {
-    if (command === 'toggle-auto-like' || command === 'toggle-auto-reply') {
-      const current = await ext.runtime.sendMessage({ type: 'XEE_GET_SETTINGS' });
-      if (!current?.ok) return;
-      const key = command === 'toggle-auto-like' ? 'autoLike' : 'autoReplyDraft';
-      const value = !Boolean(current.settings?.[key]);
-      const saved = await ext.runtime.sendMessage({ type: 'XEE_SAVE_SETTINGS', patch: { [key]: value } });
-      if (saved?.ok) postToMain({ type: 'XEE_COMMAND_NOTICE', command, value });
-      return;
-    }
-    if (command === 'run-active-post') postToMain({ type: 'XEE_COMMAND', command });
-  }
-
   ext.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (msg?.type === 'XEE_PAGE_AUTOMATION_GET' || msg?.type === 'XEE_PAGE_AUTOMATION_TOGGLE') {
       const type = msg.type === 'XEE_PAGE_AUTOMATION_TOGGLE' ? 'XEE_TOGGLE_PAGE_AUTOMATION' : 'XEE_GET_PAGE_AUTOMATION';
@@ -133,8 +120,8 @@
         .catch((e) => sendResponse({ ok: false, error: e.message || String(e) }));
       return true;
     }
-    if (msg?.type === 'XEE_COMMAND') {
-      handleShortcut(msg.command).catch((e) => console.warn('[XEE bridge] shortcut failed', e));
+    if (msg?.type === 'XEE_COMMAND' && msg.command === 'run-active-post') {
+      postToMain({ type: 'XEE_COMMAND', command: msg.command });
       return false;
     }
     if (msg?.type === 'XEE_POPUP_TEST_GROK') {

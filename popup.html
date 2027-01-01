@@ -52,12 +52,6 @@
           <button class="button button-primary" id="open-x">打开 X</button>
           <button class="button button-secondary" id="run-current">处理当前帖子</button>
         </div>
-        <div class="shortcut-card">
-          <span class="shortcut-label">键盘快捷键</span>
-          <div><span>点赞开关</span><kbd>Alt</kbd><b>+</b><kbd>Shift</kbd><b>+</b><kbd>L</kbd></div>
-          <div><span>回复草稿开关</span><kbd>Alt</kbd><b>+</b><kbd>Shift</kbd><b>+</b><kbd>R</kbd></div>
-          <div><span>处理当前帖子</span><kbd>Alt</kbd><b>+</b><kbd>Shift</kbd><b>+</b><kbd>P</kbd></div>
-        </div>
       </section>
       <div class="test-result" id="overview-feedback" hidden></div>
       <section class="overview-status-card" aria-label="自动化状态">
@@ -109,12 +103,13 @@
       <div class="field-grid">
         <label class="field"><span>模型</span><input id="ai-model" type="text" placeholder="gemini-3.5-flash-lite"></label>
         <label class="field"><span>候选数量</span><input id="ai-count" type="number" min="1" max="10" step="1"></label>
+        <label class="field"><span>{max} 最大字数</span><input id="ai-max-chars" type="number" min="1" max="280" step="1"></label>
       </div>
       <label class="field provider-openai"><span>兼容 API Base URL</span><input id="ai-base-url" type="url" placeholder="https://api.openai.com/v1"></label>
       <div class="provider-ollama"><label class="field"><span>Ollama API URL</span><input id="ollama-url" type="url" placeholder="http://127.0.0.1:11434/api/generate"></label><label class="field"><span>Ollama 模型</span><input id="ollama-model" type="text" placeholder="qwen2.5:3b"></label></div>
       <label class="field api-key-field"><span>API Key</span><small id="key-state">未配置，Grok、Ollama 和 Pollinations 不需要 Key</small><div class="input-with-action"><input id="ai-key" type="password" autocomplete="off" placeholder="输入新 Key 以设置或替换"><button type="button" id="clear-key" class="text-button">清除</button></div></label>
       <label class="check-row" id="temporary-chat-field" style="display:none"><input id="temporary-chat" type="checkbox"><span>Grok 使用临时对话</span></label>
-      <label class="field"><span>系统提示词</span><textarea id="system-prompt" rows="3" spellcheck="false"></textarea></label>
+      <label class="field"><span>系统提示词（{max} 为上方最大字数）</span><textarea id="system-prompt" rows="3" spellcheck="false"></textarea></label>
       <label class="field"><span>回复模板</span><select id="prompt-template"></select><textarea id="prompt-text" rows="5" spellcheck="false"></textarea></label>
       <div class="button-row ai-actions"><button class="button button-secondary" id="test-ai">测试连接</button></div>
       <div class="test-result" id="test-result" hidden></div>

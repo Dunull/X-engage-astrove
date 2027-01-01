@@ -97,25 +97,5 @@
       "run_at": "document_start",
       "world": "MAIN"
     }
-  ],
-  "commands": {
-    "toggle-auto-like": {
-      "suggested_key": {
-        "default": "Alt+Shift+L"
-      },
-      "description": "开关全自动回复后自动点赞"
-    },
-    "toggle-auto-reply": {
-      "suggested_key": {
-        "default": "Alt+Shift+R"
-      },
-      "description": "开关自动回复草稿"
-    },
-    "run-active-post": {
-      "suggested_key": {
-        "default": "Alt+Shift+P"
-      },
-      "description": "为当前帖子打开回复框并生成草稿"
-    }
-  }
+  ]
 }
