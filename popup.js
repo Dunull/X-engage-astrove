@@ -975,9 +975,10 @@ async function refreshStatus() {
 
 setInterval(() => {
   if (!document.hidden) void refreshStatus();
-}, 15000);
+}, 3000);
 setInterval(renderFollowCooldown, 1000);
 ext.storage?.onChanged?.addListener((changes, area) => {
+  if (area === 'local' && changes.daily) void refreshStatus();
   if (area !== 'local' || !changes.followCooldownUntil) return;
   followCooldownUntil = Number(changes.followCooldownUntil.newValue) || 0;
   renderFollowCooldown();

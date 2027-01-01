@@ -8827,7 +8827,7 @@
       if (!deleted) return { worked: false, state: 'waiting', error: '未找到删除菜单，已暂停清理' };
       daily.count += 1;
       try { localStorage.setItem(CLEAN_REPLY_DAILY_KEY, JSON.stringify(daily)); } catch (_) {}
-      if (tweetId) void requestBridge('XEE_MARK_DONE', { tweetId: String(tweetId), kind: 'delete' }, 8000).catch(() => {});
+      if (tweetId) void bumpDaily('delete', String(tweetId)).catch(() => {});
       cleanReplyNoProgressScrolls = 0;
       bridgeSend('XEE_LOG', { line: `已清理 ${daysAgo} 天前的回复 ${tweetId || ''}（今日 ${daily.count}/${dailyMax}）` });
       setAutomationStatusNotice('clean', `已清理 ${daily.count}/${dailyMax} 条（${daysAgo} 天前）`, 4000);
