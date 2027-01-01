@@ -111,3 +111,8 @@ test('fill is single-flight and typing is human-paced', () => {
   assert.match(source, /replyFillInProgress/);
   assert.match(source, /75 \+ Math\.random\(\) \* 85/);
 });
+
+test('typing aborts on focus loss or text blow-up', () => {
+  assert.match(source, /typedAny && document\.activeElement !== editable/);
+  assert.match(source, /replyEditorText\(editable\)\.length > value\.length \+ 8/);
+});
