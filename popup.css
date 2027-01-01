@@ -401,7 +401,7 @@ input:focus,textarea:focus,select:focus{border-color:#c9a3e8;box-shadow:0 0 0 3p
 .brand-link{display:flex;align-items:center;gap:11px;padding:0;border:0;background:none;cursor:pointer;text-align:left;font:inherit;color:inherit}
 .brand-link:hover .brand-copy h1{text-decoration:underline;text-underline-offset:3px}
 
-.badge-style-options{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:4px}
+.badge-style-options{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:4px}
 .badge-style-option{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;padding:7px 8px;border:1px solid var(--line,#e5e1e8);border-radius:10px;cursor:pointer}
 .badge-style-option:hover{border-color:#c9b8e8}
 .badge-style-option:has(input:checked){border-color:#8a6af5;background:rgba(138,106,245,.08);box-shadow:0 0 0 1px #8a6af5}
@@ -445,3 +445,5 @@ input:focus,textarea:focus,select:focus{border-color:#c9a3e8;box-shadow:0 0 0 3p
 .feature-head>div{display:flex;align-items:center;gap:8px}
 .feature-head>div::before{content:"";width:5px;height:20px;border-radius:3px;background:linear-gradient(180deg,#c94f8c,#7b4bc4)}
 :root[data-theme="dark"] .feature-head strong{color:#cdb4ff}
+.badge-style-option{padding:6px 2px}
+.badge-preview-chip{padding:2px 5px;font-size:11px}

@@ -284,7 +284,7 @@ async function loadSettings() {
   return settings;
 }
 
-const BADGE_STYLES = ['pill-solid', 'outline', 'solid', 'gradient', 'glass', 'terminal', 'ticket', 'stamp', 'underline', 'plain'];
+const BADGE_STYLES = ['pill-solid', 'solid', 'gradient', 'glass', 'terminal', 'ticket', 'stamp', 'underline', 'plain'];
 const BADGE_PREVIEW_CSS = {
   'pill-solid': 'background:rgba(220,38,38,.2);color:#b91c1c;border:1px solid transparent;border-radius:999px',
   outline: 'background:transparent;color:#b91c1c;border:1.5px solid #dc2626;border-radius:999px',
@@ -315,14 +315,14 @@ function renderBadgeStyleOptions(selected) {
   host.innerHTML = BADGE_STYLES.map((style) => `
     <label class="badge-style-option badge-style-option--chip" title="${BADGE_STYLE_LABELS[style]}">
       <input type="radio" name="badge-style" id="badge-style-${style}" value="${style}"${style === selected ? ' checked' : ''}>
-      <span class="badge-preview-chip" style="${BADGE_PREVIEW_CSS[style]}">${currentBadgeIcon()}近100k/h</span>
+      <span class="badge-preview-chip" style="${BADGE_PREVIEW_CSS[style]}">${currentBadgeIcon()}近10k/h</span>
     </label>`).join('');
   for (const input of host.querySelectorAll('input[name="badge-style"]')) {
     input.addEventListener('change', () => onSettingChanged(input.id, 'display', true));
   }
 }
 
-const BADGE_ICON_STYLES = ['emoji', 'text', 'arrow', 'weather', 'plant', 'animal', 'heart', 'star', 'signal', 'moon'];
+const BADGE_ICON_STYLES = ['emoji', 'text', 'weather', 'animal', 'heart', 'star', 'signal', 'moon'];
 const BADGE_ICON_LABELS = { emoji: '默认图标', text: '文字图标', arrow: '箭头图标', weather: '天气图标', plant: '植物图标', animal: '动物图标', heart: '心形图标', star: '星星图标', signal: '信号图标', moon: '月亮图标' };
 const BADGE_ICON_SAMPLES = {
   emoji: '🥀 🌱 🚀 🔥', text: '停 稳 涨 爆', arrow: '↘ → ↗ ⇈',
