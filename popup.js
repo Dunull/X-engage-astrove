@@ -59,7 +59,8 @@ const DEFAULTS = {
   themeMode: 'system',
 };
 
-const AUTO_SAVE_DELAY_MS = 800;
+// 输入后尽快保存：popup 关闭会销毁页面，等待太久容易丢掉刚输入的值。
+const AUTO_SAVE_DELAY_MS = 350;
 let settings = { ...DEFAULTS };
 let templateList = [];
 let selectedTemplateId = 'default';
@@ -305,7 +306,7 @@ function fillForm() {
   setValue('daily-reply-limit', settings.dailyReplyLimit);
   setValue('full-reply-per-run-limit', settings.fullReplyPerRunLimit);
   const fullReplyExclude = new Set(Array.isArray(settings.fullReplyExclude) ? settings.fullReplyExclude : []);
-  setValue('full-reply-exclude-blue', fullReplyExclude.has('blue'));
+  setValue('full-reply-exclude-blue', fullReplyExclude.has('non-blue'));
   setValue('full-reply-exclude-text-only', fullReplyExclude.has('text-only'));
   setValue('full-reply-exclude-mutual', fullReplyExclude.has('mutual'));
   setValue('own-handles', settings.ownHandles);
@@ -552,7 +553,7 @@ function buildAutomationPatch() {
     dailyReplyLimit: Math.max(1, Math.min(2000, number('daily-reply-limit', 50))),
     fullReplyPerRunLimit: Math.max(1, Math.min(2000, Math.round(number('full-reply-per-run-limit', 10)))),
     fullReplyExclude: [
-      $('full-reply-exclude-blue').checked ? 'blue' : '',
+      $('full-reply-exclude-blue').checked ? 'non-blue' : '',
       $('full-reply-exclude-text-only').checked ? 'text-only' : '',
       $('full-reply-exclude-mutual').checked ? 'mutual' : '',
     ].filter(Boolean),
@@ -656,6 +657,12 @@ async function flushAutoSave(group) {
   updateSaveIndicator();
 }
 
+async function flushPendingAutoSaves() {
+  const groups = Array.from(autoSaveTimers.keys());
+  for (const group of groups) await flushAutoSave(group);
+  await saveQueue;
+}
+
 function scheduleAutoSave(group, immediate = false) {
   if (!settingsLoaded) return;
   clearTimeout(autoSaveTimers.get(group));
@@ -732,8 +739,10 @@ async function togglePageAutomation(feature, button) {
   updatePageAutomationUi();
   try {
     // Flush pending edits first so a just-changed limit/filter is applied before
-    // the user starts a page-level automation run.
+    // the user starts a page-level automation run. content 侧开启功能时还会
+    // 重新拉取设置后才启动，避免保存与启用之间的同步竞态读到旧值。
     await flushAutoSave('automation');
+    await flushPendingAutoSaves();
     if (saveErrorMessage) throw new Error(saveErrorMessage);
     const tab = await activeTab();
     if (!isXPage(tab) || !tab.id) throw new Error('请先在当前标签页打开 X');
@@ -845,6 +854,12 @@ $('view-diagnostics').addEventListener('click', () => {
 $('close-diagnostics').addEventListener('click', () => {
   $('diagnostics-panel').hidden = true;
   $('view-diagnostics').setAttribute('aria-expanded', 'false');
+});
+
+// popup 即将关闭时把待保存的输入立刻发出，避免防抖计时器随页面销毁而丢失。
+window.addEventListener('pagehide', () => { void flushPendingAutoSaves(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') void flushPendingAutoSaves();
 });
 
 (async () => {

@@ -59,6 +59,8 @@ const DEFAULT_SETTINGS = {
   ownHandles: 'astrovelab',
   blockedUserIds: 'whyyoutouzhele, SydneyDad1, wangzhian8848, fangshimin, HuXijin_GT, chenping_2018, YMN2018, shenyi_2018, ma_dugong, wangdan1989, wuerkaixi, tengbiao, realcaixia, iguangcheng, shenmacro, zhangjie_2020',
   blockedUsersDefaultMigrated: true,
+  // 旧默认值迁移只允许执行一次；迁移后用户显式选择 auto / 三地区等值必须保留。
+  legacyDefaultsMigrated: false,
   autoFollow: false,
   leaderboardEnabled: true,
   leaderboardCount: 10,
@@ -107,28 +109,40 @@ async function getSettings() {
   const migratedFollowDefaults = {};
   // Move untouched legacy defaults to the requested Japanese/Gemini defaults,
   // while preserving any setting that differs from the previous defaults.
-  if (sync.aiProvider === 'x-grok' && sync.aiModel === 'grok-3-latest') {
-    migratedFollowDefaults.aiProvider = DEFAULT_SETTINGS.aiProvider;
-    migratedFollowDefaults.aiModel = DEFAULT_SETTINGS.aiModel;
+  // This must run only once: values such as replyPostLanguage=['auto'] or
+  // followRegion=['zh','ja','en'] are also valid explicit user choices, so
+  // re-running the migration on every read would silently undo them.
+  if (!sync.legacyDefaultsMigrated) {
+    if (sync.aiProvider === 'x-grok' && sync.aiModel === 'grok-3-latest') {
+      migratedFollowDefaults.aiProvider = DEFAULT_SETTINGS.aiProvider;
+      migratedFollowDefaults.aiModel = DEFAULT_SETTINGS.aiModel;
+    }
+    if (sync.replyLanguageMode === 'auto') migratedFollowDefaults.replyLanguageMode = 'ja';
+    if (Array.isArray(sync.replyPostLanguage) && sync.replyPostLanguage.length === 1 && sync.replyPostLanguage[0] === 'auto') {
+      migratedFollowDefaults.replyPostLanguage = ['ja'];
+    }
+    if (Array.isArray(sync.followRegion) && sync.followRegion.length === 3
+      && ['zh', 'ja', 'en'].every((region) => sync.followRegion.includes(region))) {
+      migratedFollowDefaults.followRegion = ['ja'];
+    }
+    if (sync.stalledThreshold === 50) migratedFollowDefaults.stalledThreshold = 100;
+    if (sync.aiSysPrompt === '你是社交平台上的普通网友，用简体中文随口回一句评论。只输出这一句评论本身，最多{max}个字，口语化、像跟朋友聊天，不要引号、不要表情、不要话题标签、不要句末句号。') {
+      migratedFollowDefaults.aiSysPrompt = DEFAULT_SETTINGS.aiSysPrompt;
+    }
+    if (sync.followMaxFollowers === 5000) migratedFollowDefaults.followMaxFollowers = DEFAULT_SETTINGS.followMaxFollowers;
+    if (sync.followMaxFollowing === 1000000) migratedFollowDefaults.followMaxFollowing = DEFAULT_SETTINGS.followMaxFollowing;
+    if (sync.followMinRatioPercent === 80) migratedFollowDefaults.followMinRatioPercent = DEFAULT_SETTINGS.followMinRatioPercent;
+    migratedFollowDefaults.legacyDefaultsMigrated = true;
   }
-  if (sync.replyLanguageMode === 'auto') migratedFollowDefaults.replyLanguageMode = 'ja';
-  if (Array.isArray(sync.replyPostLanguage) && sync.replyPostLanguage.length === 1 && sync.replyPostLanguage[0] === 'auto') {
-    migratedFollowDefaults.replyPostLanguage = ['ja'];
-  }
-  if (Array.isArray(sync.followRegion) && sync.followRegion.length === 3
-    && ['zh', 'ja', 'en'].every((region) => sync.followRegion.includes(region))) {
-    migratedFollowDefaults.followRegion = ['ja'];
-  }
-  if (sync.stalledThreshold === 50) migratedFollowDefaults.stalledThreshold = 100;
-  if (sync.aiSysPrompt === '你是社交平台上的普通网友，用简体中文随口回一句评论。只输出这一句评论本身，最多{max}个字，口语化、像跟朋友聊天，不要引号、不要表情、不要话题标签、不要句末句号。') {
-    migratedFollowDefaults.aiSysPrompt = DEFAULT_SETTINGS.aiSysPrompt;
-  }
-  if (sync.followMaxFollowers === 5000) migratedFollowDefaults.followMaxFollowers = DEFAULT_SETTINGS.followMaxFollowers;
-  if (sync.followMaxFollowing === 1000000) migratedFollowDefaults.followMaxFollowing = DEFAULT_SETTINGS.followMaxFollowing;
-  if (sync.followMinRatioPercent === 80) migratedFollowDefaults.followMinRatioPercent = DEFAULT_SETTINGS.followMinRatioPercent;
   if (!sync.blockedUsersDefaultMigrated) {
     if (sync.blockedUserIds === '') migratedFollowDefaults.blockedUserIds = DEFAULT_SETTINGS.blockedUserIds;
     migratedFollowDefaults.blockedUsersDefaultMigrated = true;
+  }
+  // 「排除蓝 V 作者」已改为「排除非蓝 V 作者」（新值 'non-blue'）。
+  // 旧值 'blue' 表示排除蓝 V，与新选项含义相反：迁移时直接移除、不翻转成
+  // 'non-blue'，避免升级后行为突然反转；需要新行为的用户重新勾选即可。
+  if (Array.isArray(sync.fullReplyExclude) && sync.fullReplyExclude.includes('blue')) {
+    migratedFollowDefaults.fullReplyExclude = sync.fullReplyExclude.filter((value) => value !== 'blue');
   }
   if (Object.keys(migratedFollowDefaults).length) {
     Object.assign(merged, migratedFollowDefaults);
@@ -594,6 +608,11 @@ async function runAiPrompt(settings, system, user) {
 // 内容脚本无需直接跨域访问。该 API 有 1-2 秒 CDN 缓存，因此仅用于关注筛选。
 const FX_API_BASE = 'https://api.fxtwitter.com';
 const FX_API_TIMEOUT_MS = 15000;
+// 关系列表的后台总预算必须小于 content.js 的桥接超时（30 秒）：
+// 最多 2 次尝试 × 9 秒 + 0.7 秒退避 ≈ 18.7 秒，避免前台先超时、
+// 后台还在重试而表现为「扫描没反应 / 偶尔不能运行」。
+const FX_RELATION_TIMEOUT_MS = 9000;
+const FX_RELATION_ATTEMPTS = 2;
 const FX_API_USER_AGENT = 'XEngagaAstrove/1.1 (Chrome/Firefox Extension; +https://github.com/Dunull/x-engage-edge)';
 const FX_HANDLE_RE = /^[A-Za-z0-9_]{1,15}$/;
 
@@ -665,10 +684,10 @@ async function fxFetchRelationList(handle, relation, count = 100, cursor = '') {
   const cursorParam = cursor ? `&cursor=${encodeURIComponent(String(cursor).slice(0, 400))}` : '';
   const url = `${FX_API_BASE}/2/profile/${encodeURIComponent(normalized)}/${relation}?count=${pageCount}${cursorParam}`;
   let lastError = null;
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    if (attempt) await new Promise((resolve) => setTimeout(resolve, 1500 * attempt));
+  for (let attempt = 0; attempt < FX_RELATION_ATTEMPTS; attempt += 1) {
+    if (attempt) await new Promise((resolve) => setTimeout(resolve, 700 * attempt));
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), FX_API_TIMEOUT_MS);
+    const timer = setTimeout(() => controller.abort(), FX_RELATION_TIMEOUT_MS);
     try {
       const response = await fetch(url, {
         headers: { 'user-agent': FX_API_USER_AGENT, accept: 'application/json' },

@@ -83,6 +83,9 @@
   const tweetViewHistory = new Map();
   let viewHistoryLoaded = false;
   let viewHistorySaveTimer = 0;
+  let viewHistoryDirty = false;
+  // 浏览量回落重置基线的时间；合并其他标签页数据时忽略重置前的旧样本。
+  const viewHistoryResetAt = new Map();
   const articleTweetIds = new WeakMap();
   const articlesByTweetId = new Map();
   const pendingArticles = new Set();
@@ -122,6 +125,9 @@
   const visibleFollowRetryAt = new Map();
   const visibleFollowProcessed = new Set();
   const fullReplySkipped = new Set();
+  // 语言/排除条件跳过只记日志去重，不进永久跳过集合；设置变更时一并清空，
+  // 这样中途改语言选项后，之前看过的帖子会被重新考虑。
+  const fullReplySkipLogged = new Set();
   const blockedAutomationSkipLogged = new Set();
   let activeFullAutoReplyId = '';
   let automationStatusEl = null;
@@ -152,6 +158,33 @@
     }
   }
 
+  // 功能刚开启时先重新拉取设置再启动：popup 保存后 storage 变更同步到
+  // content 是异步的，若立刻启动，队列上限/筛选/语言等会读到旧值，
+  // 表现为「输入框设置了、启用后还是原来的值」。
+  const pendingAutomationEnable = new Set();
+  let pendingAutomationEnableTimer = 0;
+  function flushPendingAutomationEnable() {
+    if (pendingAutomationEnableTimer) {
+      clearTimeout(pendingAutomationEnableTimer);
+      pendingAutomationEnableTimer = 0;
+    }
+    if (!pendingAutomationEnable.size) return;
+    const features = Array.from(pendingAutomationEnable);
+    pendingAutomationEnable.clear();
+    for (const feature of features) {
+      if (pageAutomation[feature] && RELATION_SPECS[feature]) startRelationFlow(feature);
+    }
+    if (pageAutomation.autoReplyFull || pageAutomation.autoFollowFull
+      || pageAutomation.unfollowNonBlueV || pageAutomation.followBlueFollowers) void automationTick();
+  }
+  function deferAutomationEnable(features) {
+    for (const feature of features) pendingAutomationEnable.add(feature);
+    requestSettings();
+    if (pendingAutomationEnableTimer) clearTimeout(pendingAutomationEnableTimer);
+    // 设置同步异常时也不能永久不启动：2 秒后用当前设置兜底启动。
+    pendingAutomationEnableTimer = setTimeout(flushPendingAutomationEnable, 2000);
+  }
+
   function handlePageAutomationSync(status = {}) {
     const previous = pageAutomation;
     pageAutomation = {
@@ -171,8 +204,12 @@
     // 新开启时（重新）创建队列。仅在实际切换时处理，避免页面刷新后重复触发。
     if (previous.unfollowNonBlueV && !pageAutomation.unfollowNonBlueV) clearRelationFlow();
     if (previous.followBlueFollowers && !pageAutomation.followBlueFollowers) clearRelationFlow();
-    if (!previous.unfollowNonBlueV && pageAutomation.unfollowNonBlueV) startRelationFlow('unfollowNonBlueV');
-    if (!previous.followBlueFollowers && pageAutomation.followBlueFollowers) startRelationFlow('followBlueFollowers');
+    const turningOn = ['autoReplyFull', 'autoFollowFull', 'unfollowNonBlueV', 'followBlueFollowers']
+      .filter((feature) => !previous[feature] && pageAutomation[feature]);
+    for (const feature of ['autoReplyFull', 'autoFollowFull', 'unfollowNonBlueV', 'followBlueFollowers']) {
+      if (previous[feature] && !pageAutomation[feature]) pendingAutomationEnable.delete(feature);
+    }
+    if (turningOn.length) deferAutomationEnable(turningOn);
     if (previous.autoReplyFull && !pageAutomation.autoReplyFull) {
       endFullReplyRunCounter();
       const flow = readFullReplyFlow();
@@ -183,8 +220,8 @@
       }
     }
     updateAutomationStatus();
-    if (pageAutomation.autoReplyFull || pageAutomation.autoFollowFull
-      || pageAutomation.unfollowNonBlueV || pageAutomation.followBlueFollowers) void automationTick();
+    if (!turningOn.length && (pageAutomation.autoReplyFull || pageAutomation.autoFollowFull
+      || pageAutomation.unfollowNonBlueV || pageAutomation.followBlueFollowers)) void automationTick();
   }
 
   function requestBridge(type, payload = {}, timeoutMs = 30000) {
@@ -211,6 +248,9 @@
     if (!message || message.__xee !== true || typeof message.type !== 'string') return;
     if (message.type === 'XEE_SETTINGS') {
       const previousBlockedUserIds = String(settings.blockedUserIds || '');
+      const previousReplyFilter = JSON.stringify([
+        settings.replyPostLanguage, settings.replyLanguageMode, settings.fullReplyExclude,
+      ]);
       // 旧版本用 trending / viral / lowVelocityThreshold / wiltedThreshold 保存阈值，
       // 读取时迁移到新键，避免旧已保存值被默认值覆盖。
       const incoming = { ...(message.settings || {}) };
@@ -229,6 +269,13 @@
       alias('viralThreshold', ['viral']);
       settings = { ...SETTINGS_DEFAULTS, ...incoming };
       if (previousBlockedUserIds !== String(settings.blockedUserIds || '')) blockedAutomationSkipLogged.clear();
+      const nextReplyFilter = JSON.stringify([
+        settings.replyPostLanguage, settings.replyLanguageMode, settings.fullReplyExclude,
+      ]);
+      if (previousReplyFilter !== nextReplyFilter) {
+        fullReplySkipped.clear();
+        fullReplySkipLogged.clear();
+      }
       applyContentTheme(settings.themeMode || 'system');
       applyContentFontScale(settings.uiFontScale);
       scheduleRender();
@@ -236,6 +283,8 @@
       scheduleComposerAiInjection();
       refreshComposerAiButtonModes();
       startAutomationLoop();
+      // 新设置已到达，启动刚开启时延迟的自动化流程（确保读到新值）。
+      flushPendingAutomationEnable();
     } else if (message.type === 'XEE_PAGE_AUTOMATION_SYNC') {
       handlePageAutomationSync(message.status || {});
     } else if (message.type === 'XEE_AI_RESULT'
@@ -390,27 +439,66 @@
     return snowflakeToIso(id);
   }
 
+  function parseStoredViewHistory(raw, cutoff) {
+    const parsed = new Map();
+    let saved = null;
+    try { saved = JSON.parse(raw || '{}'); } catch (_) { return parsed; }
+    for (const [storedKey, rawSamples] of Object.entries(saved || {})) {
+      const [id, source = 'timeline'] = storedKey.split('|', 2);
+      const key = `${id}|${source}`;
+      if (!/^\d{1,30}$/.test(id) || !Array.isArray(rawSamples)) continue;
+      const samples = rawSamples
+        .map((sample) => ({ at: Number(sample?.[0]), views: Number(sample?.[1]) }))
+        .filter((sample) => Number.isFinite(sample.at) && sample.at >= cutoff
+          && Number.isFinite(sample.views) && sample.views >= 0)
+        .slice(-VIEW_HISTORY_MAX_SAMPLES);
+      if (samples.length) parsed.set(key, samples);
+    }
+    return parsed;
+  }
+
+  // 把一份采样表合并进内存：同时间戳取较大浏览量，按时间排序并裁剪。
+  // 多标签页各持有内存副本，落盘/收到 storage 事件时都先合并，
+  // 避免某个标签页整表覆盖掉其他标签页刚采的样本。
+  function mergeTweetViewHistory(incoming) {
+    const cutoff = Date.now() - VIEW_HISTORY_WINDOW_MS;
+    for (const [key, samples] of incoming) {
+      const resetAt = Number(viewHistoryResetAt.get(key) || 0);
+      const byAt = new Map();
+      for (const sample of tweetViewHistory.get(key) || []) byAt.set(sample.at, sample.views);
+      for (const sample of samples) {
+        if (sample.at < cutoff || sample.at < resetAt) continue;
+        byAt.set(sample.at, Math.max(Number(byAt.get(sample.at)) || 0, sample.views));
+      }
+      const merged = Array.from(byAt.entries())
+        .map(([at, views]) => ({ at, views }))
+        .filter((sample) => sample.at >= cutoff)
+        .sort((a, b) => a.at - b.at)
+        .slice(-VIEW_HISTORY_MAX_SAMPLES);
+      if (merged.length) {
+        tweetViewHistory.delete(key);
+        tweetViewHistory.set(key, merged);
+      }
+    }
+    // 按最新样本时间保留最近的帖子，淘汰最久没更新的。
+    if (tweetViewHistory.size > VIEW_HISTORY_MAX_TWEETS) {
+      const entries = Array.from(tweetViewHistory.entries())
+        .sort((a, b) => (b[1][b[1].length - 1]?.at || 0) - (a[1][a[1].length - 1]?.at || 0))
+        .slice(0, VIEW_HISTORY_MAX_TWEETS);
+      tweetViewHistory.clear();
+      for (const [key, samples] of entries) tweetViewHistory.set(key, samples);
+    }
+  }
+
   function loadTweetViewHistory() {
     if (viewHistoryLoaded) return;
     viewHistoryLoaded = true;
+    const cutoff = Date.now() - VIEW_HISTORY_WINDOW_MS;
     try {
-      const saved = JSON.parse(localStorage.getItem(VIEW_HISTORY_STORAGE_KEY)
-        || sessionStorage.getItem(VIEW_HISTORY_STORAGE_KEY) || '{}');
-      const cutoff = Date.now() - VIEW_HISTORY_WINDOW_MS;
-      for (const [storedKey, rawSamples] of Object.entries(saved || {})) {
-        const [id, source = 'timeline'] = storedKey.split('|', 2);
-        const key = `${id}|${source}`;
-        if (!/^\d{1,30}$/.test(id) || !Array.isArray(rawSamples)) continue;
-        const samples = rawSamples
-          .map((sample) => ({ at: Number(sample?.[0]), views: Number(sample?.[1]) }))
-          .filter((sample) => Number.isFinite(sample.at) && sample.at >= cutoff
-            && Number.isFinite(sample.views) && sample.views >= 0)
-          .slice(-VIEW_HISTORY_MAX_SAMPLES);
-        if (samples.length) tweetViewHistory.set(key, samples);
-      }
-      while (tweetViewHistory.size > VIEW_HISTORY_MAX_TWEETS) {
-        tweetViewHistory.delete(tweetViewHistory.keys().next().value);
-      }
+      mergeTweetViewHistory(parseStoredViewHistory(localStorage.getItem(VIEW_HISTORY_STORAGE_KEY), cutoff));
+    } catch (_) {}
+    try {
+      mergeTweetViewHistory(parseStoredViewHistory(sessionStorage.getItem(VIEW_HISTORY_STORAGE_KEY), cutoff));
     } catch (_) {}
   }
 
@@ -419,30 +507,67 @@
       clearTimeout(viewHistorySaveTimer);
       viewHistorySaveTimer = 0;
     }
+    // 没有新样本就不写：关闭一个旧标签页时不能用它的旧副本覆盖新数据。
+    if (!viewHistoryDirty) return;
+    loadTweetViewHistory();
+    const cutoff = Date.now() - VIEW_HISTORY_WINDOW_MS;
+    try {
+      mergeTweetViewHistory(parseStoredViewHistory(localStorage.getItem(VIEW_HISTORY_STORAGE_KEY), cutoff));
+    } catch (_) {}
+    const entries = Array.from(tweetViewHistory.entries())
+      .map(([key, samples]) => [key, samples.filter((sample) => sample.at >= cutoff)])
+      .filter(([, samples]) => samples.length)
+      .sort((a, b) => (b[1][b[1].length - 1]?.at || 0) - (a[1][a[1].length - 1]?.at || 0));
+    // 配额不足时逐级裁剪（每帖样本数、帖子数），而不是整表写入失败后静默丢弃。
+    const levels = [
+      [VIEW_HISTORY_MAX_SAMPLES, VIEW_HISTORY_MAX_TWEETS],
+      [61, VIEW_HISTORY_MAX_TWEETS],
+      [31, 700],
+      [16, 400],
+      [8, 200],
+    ];
+    for (const [maxSamples, maxTweets] of levels) {
+      const saved = {};
+      for (const [key, samples] of entries.slice(0, maxTweets)) {
+        saved[key] = samples.slice(-maxSamples).map((sample) => [sample.at, sample.views]);
+      }
+      try {
+        localStorage.setItem(VIEW_HISTORY_STORAGE_KEY, JSON.stringify(saved));
+        viewHistoryDirty = false;
+        return;
+      } catch (_) { /* 继续下一级裁剪 */ }
+    }
+    // localStorage 实在写不下时退到 sessionStorage，至少刷新不丢。
     try {
       const saved = {};
-      for (const [key, samples] of tweetViewHistory) {
-        saved[key] = samples.map((sample) => [sample.at, sample.views]);
+      for (const [key, samples] of entries.slice(0, 200)) {
+        saved[key] = samples.slice(-16).map((sample) => [sample.at, sample.views]);
       }
-      const serialized = JSON.stringify(saved);
-      try {
-        localStorage.setItem(VIEW_HISTORY_STORAGE_KEY, serialized);
-      } catch (_) {
-        // Keep the full 1,000-tweet rolling index even when browser storage is
-        // nearly full; retain the newest 61 minute-spaced points per tweet so
-        // the recent-hour estimate survives reloads instead of dropping all data.
-        for (const [key, samples] of Object.entries(saved)) saved[key] = samples.slice(-61);
-        localStorage.setItem(VIEW_HISTORY_STORAGE_KEY, JSON.stringify(saved));
-      }
+      sessionStorage.setItem(VIEW_HISTORY_STORAGE_KEY, JSON.stringify(saved));
+      viewHistoryDirty = false;
     } catch (_) {}
   }
 
   function saveTweetViewHistorySoon() {
+    viewHistoryDirty = true;
     if (viewHistorySaveTimer) return;
-    viewHistorySaveTimer = setTimeout(flushTweetViewHistory, 250);
+    // 节流落盘：采样频繁时最多每 2 秒写一次，关闭/隐藏时立即 flush。
+    viewHistorySaveTimer = setTimeout(flushTweetViewHistory, 2000);
   }
 
   window.addEventListener('pagehide', flushTweetViewHistory);
+  window.addEventListener('beforeunload', flushTweetViewHistory);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushTweetViewHistory();
+  });
+  // 其他标签页落盘后把新样本合并进来，避免本页下次整表覆盖。
+  window.addEventListener('storage', (event) => {
+    if (event.key !== VIEW_HISTORY_STORAGE_KEY || !event.newValue) return;
+    if (!viewHistoryLoaded) return;
+    mergeTweetViewHistory(parseStoredViewHistory(
+      event.newValue, Date.now() - VIEW_HISTORY_WINDOW_MS,
+    ));
+  });
 
   function recordTweetViewSample(data, now = Date.now()) {
     const id = String(data?.id || '');
@@ -457,16 +582,22 @@
       // X sometimes switches between public timeline counts and owner-only
       // impression metrics; a lower/reset counter starts a fresh baseline.
       samples = [{ at: now, views }];
+      viewHistoryResetAt.set(key, now);
       tweetViewHistory.set(key, samples);
       saveTweetViewHistorySoon();
       return samples;
     }
+    let changed = false;
     if (latest && views !== latest.views) {
       if (now > latest.at) samples.push({ at: now, views });
       else samples[samples.length - 1] = { at: latest.at, views };
+      changed = true;
     } else if (!latest || now - latest.at >= VIEW_SAMPLE_INTERVAL_MS) {
       samples.push({ at: now, views });
+      changed = true;
     }
+    // 没有新样本时不标脏、不落盘，避免无谓整表写入覆盖其他标签页数据。
+    if (!changed) return samples;
     const cutoff = now - VIEW_HISTORY_WINDOW_MS;
     samples = samples.filter((sample) => sample.at >= cutoff).slice(-VIEW_HISTORY_MAX_SAMPLES);
     tweetViewHistory.delete(key);
@@ -2436,8 +2567,9 @@
 
   function detectPostLanguage(article) {
     if (!article) return null;
-    const translated = detectTranslationIndicator(article);
-    if (translated) return { ...translated, source: 'translation' };
+    // 优先级：正文 lang 属性 > 接口数据 lang > 翻译指示标签 > 文本启发式。
+    // 翻译标签是界面文案、可能对应引用帖或已翻译视图，不能压过帖子自身的
+    // 语言标记；启发式会把纯汉字日文帖误判成中文，只能兜底。
     const textNode = ownNodes(article, '[data-testid="tweetText"]')[0] || ownNodes(article, 'div[dir="auto"][lang]')[0];
     const langAttr = String(textNode?.getAttribute?.('lang') || '').trim();
     const byAttr = lookUpLanguageByCode(langAttr);
@@ -2448,6 +2580,8 @@
       const info = lookUpLanguageByCode(rawLang);
       if (info) return { ...info, source: 'tweet-data' };
     }
+    const translated = detectTranslationIndicator(article);
+    if (translated) return { ...translated, source: 'translation' };
     const text = getPostText(article);
     if (/[\u3040-\u30ff]/.test(text)) return { code: 'ja', name: '日语', nativeName: '日本語', source: 'heuristic' };
     if (/[\uac00-\ud7af]/.test(text)) return { code: 'ko', name: '韩语', nativeName: '한국어', source: 'heuristic' };
@@ -2496,11 +2630,16 @@
     return configured.filter((code) => REPLY_LANGUAGE_OPTIONS.includes(code));
   }
 
-  function isAutomaticReplyLanguageAllowed(article) {
+  function automaticReplyLanguageCheck(article) {
     const detected = detectPostLanguage(article);
     // Unknown languages belong to the “other” bucket unless all languages are allowed.
     const category = replyLanguageCategory(detected) || 'other';
-    return selectedReplyLanguages().includes(category);
+    const selected = selectedReplyLanguages();
+    return { allowed: selected.includes(category), detected, category, selected };
+  }
+
+  function isAutomaticReplyLanguageAllowed(article) {
+    return automaticReplyLanguageCheck(article).allowed;
   }
 
   const MUTUAL_FOLLOW_HASHTAG_RE = /#(?:互关|互粉|互fo|互follow|フォロバ|相互フォロー|相互|フォロー返し|맞팔|맞팔로우|선팔|팔로우반사|followback|follow4follow|f4f|followforfollow)(?![\\p{L}\\p{N}_])/giu;
@@ -2509,8 +2648,12 @@
     const exclusions = new Set(Array.isArray(settings.fullReplyExclude) ? settings.fullReplyExclude : []);
     if (!exclusions.size) return '';
     const data = tweetDataStore.get(String(getTweetId(article) || '')) || getTweetDataForArticle(article, getTweetId(article));
-    if (exclusions.has('blue') && article.querySelector('[data-testid="verified-badge"], [data-testid*="icon-verified"], svg[aria-label*="Verified" i], [aria-label*="Verified account" i]')) {
-      return '作者为蓝 V';
+    // 「排除非蓝 V 作者」：勾选后只处理蓝 V 作者，跳过非蓝 V。
+    // 旧值 'blue'（排除蓝 V）由 background 迁移时移除，不在这里兼容，
+    // 避免同一值在新旧文案下含义相反。
+    if (exclusions.has('non-blue')
+      && !article.querySelector('[data-testid="verified-badge"], [data-testid*="icon-verified"], svg[aria-label*="Verified" i], [aria-label*="Verified account" i]')) {
+      return '作者非蓝 V';
     }
     const text = String(data?.text || getPostText(article) || '');
     if (exclusions.has('mutual') && MUTUAL_FOLLOW_HASHTAG_RE.test(text)) {
@@ -2861,7 +3004,8 @@
     const runProgress = `本次已回复 ${fullReplyRunCount()}/${fullReplyPerRunLimitValue()}`;
     if (activeRelationFeature()) {
       setAutomationStep('reply', 1);
-      return '批量关注列表操作正在使用当前标签页，回复扫描暂时等待';
+      const relationLabel = RELATION_SPECS[activeRelationFeature()]?.label || '一键回关/取关';
+      return `回复扫描被${relationLabel}流程占用当前标签页，暂时等待（不是没有符合语言的帖子）`;
     }
     if (pageAutomation.autoFollowFull) {
       setAutomationStep('reply', 1);
@@ -4782,10 +4926,10 @@
       beginFullReplyReturn(flow);
       return true;
     }
-    if (!isAutomaticReplyLanguageAllowed(article)) {
-      const language = detectPostLanguage(article);
-      const category = replyLanguageCategory(language) || 'other';
-      bridgeSend('XEE_LOG', { line: `全自动回复跳过帖子 ${tweetId}：检测语言为 ${language?.name || '其他/无法识别'}（${category}），未在允许列表中` });
+    const detailLanguageCheck = automaticReplyLanguageCheck(article);
+    if (!detailLanguageCheck.allowed) {
+      const language = detailLanguageCheck.detected;
+      bridgeSend('XEE_LOG', { line: `全自动回复跳过帖子 ${tweetId}：检测语言为 ${language?.name || '其他/无法识别'}（${detailLanguageCheck.category}，来源 ${language?.source || 'unknown'}），已勾选 ${detailLanguageCheck.selected.join('/') || '无'}` });
       beginFullReplyReturn(flow);
       return true;
     }
@@ -5094,32 +5238,46 @@
       return true;
     }
     const openReply = findOpenReplyComposer();
-    if (openReply) {
-      if (replyEditorText(openReply.editor)) fullReplySkipped.add(String(openReply.tweetId));
-      return false;
-    }
+    if (openReply) return false;
 
     let visibleArticles = 0;
     let eligibleArticles = 0;
     let alreadyHandledArticles = 0;
+    const skipReasons = {};
+    const noteSkip = (tweetId, reason, { log = true } = {}) => {
+      skipReasons[reason] = (skipReasons[reason] || 0) + 1;
+      if (!log || !tweetId) return;
+      const key = `${tweetId}\u001f${reason}`;
+      if (fullReplySkipLogged.has(key)) return;
+      fullReplySkipLogged.add(key);
+      bridgeSend('XEE_LOG', { line: `全自动回复跳过帖子 ${tweetId}：${reason}` });
+    };
     for (const article of topLevelArticles()) {
       if (!isVisible(article)) continue;
       visibleArticles += 1;
       const tweetId = getTweetId(article);
-      if (!tweetId || fullReplyWasVisited(tweetId) || isPromotedArticle(article) || !getPostText(article)) continue;
-      if (!authorHandle(article) || isOwnPost(article)) continue;
+      if (!tweetId) { noteSkip('', '无法识别帖子 ID', { log: false }); continue; }
+      if (fullReplyWasVisited(tweetId)) { noteSkip(tweetId, '已访问/已处理', { log: false }); continue; }
+      if (isPromotedArticle(article)) { noteSkip(tweetId, '广告帖子', { log: false }); continue; }
+      if (!getPostText(article)) { noteSkip(tweetId, '无正文', { log: false }); continue; }
+      if (!authorHandle(article)) { noteSkip(tweetId, '无法识别作者'); continue; }
+      if (isOwnPost(article)) { noteSkip(tweetId, '自己的帖子', { log: false }); continue; }
+      // 语言/排除跳过不进永久集合：改设置后同一帖子会被重新考虑，
+      // 日志用 fullReplySkipLogged 去重，避免每轮 tick 重复刷屏。
       const exclusionReason = fullReplyExclusionReason(article);
       if (exclusionReason) {
-        fullReplySkipped.add(String(tweetId));
-        bridgeSend('XEE_LOG', { line: `全自动回复跳过帖子 ${tweetId}：${exclusionReason}` });
+        noteSkip(tweetId, exclusionReason);
         continue;
       }
-      if (!isAutomaticReplyLanguageAllowed(article)) {
-        fullReplySkipped.add(String(tweetId));
-        bridgeSend('XEE_LOG', { line: `全自动回复跳过帖子 ${tweetId}：帖子语言不在已勾选的回复语言范围内` });
+      const languageCheck = automaticReplyLanguageCheck(article);
+      if (!languageCheck.allowed) {
+        noteSkip(tweetId, `检测语言 ${languageCheck.detected?.name || '其他/无法识别'}（${languageCheck.category}，来源 ${languageCheck.detected?.source || 'unknown'}），已勾选 ${languageCheck.selected.join('/') || '无'}`);
         continue;
       }
-      if (shouldSkipBlockedAutomation(article, '全自动回复')) continue;
+      if (shouldSkipBlockedAutomation(article, '全自动回复')) {
+        noteSkip(tweetId, '作者命中屏蔽名单', { log: false });
+        continue;
+      }
       eligibleArticles += 1;
       const [replyDone, draftDone] = await Promise.all([isDone(tweetId, 'reply'), isDone(tweetId, 'draft')]);
       if (replyDone || draftDone) {
@@ -5148,7 +5306,9 @@
 
     if (Date.now() - fullReplyScanDiagnosticAt >= 15000) {
       fullReplyScanDiagnosticAt = Date.now();
-      bridgeSend('XEE_LOG', { line: `全自动回复扫描状态：视口内帖子 ${visibleArticles} 条，符合基础条件 ${eligibleArticles} 条，已处理/已回复 ${alreadyHandledArticles} 条` });
+      const skipSummary = Object.entries(skipReasons)
+        .map(([reason, count]) => `${reason}×${count}`).join('，') || '无';
+      bridgeSend('XEE_LOG', { line: `全自动回复扫描状态：视口内帖子 ${visibleArticles} 条，符合基础条件 ${eligibleArticles} 条，已处理/已回复 ${alreadyHandledArticles} 条，跳过原因：${skipSummary}` });
     }
     if (Date.now() >= nextFullReplyHomeScrollAt) {
       // Use an immediate scroll here: the reply scan ticks frequently, and repeated
@@ -6296,6 +6456,14 @@
   }
 
   function saveRelationFlow(flow) {
+    // 功能已关闭时不再写回存储：运行中的旧流程在退出前可能还会 save，
+    // 若写回，重新开启时会恢复旧的 done/empty 流程而永久不再启动。
+    if (flow && !relationFeatureActive(flow.feature)) {
+      if (relationFlow === flow) relationFlow = null;
+      try { sessionStorage.removeItem(RELATION_FLOW_KEY); } catch (_) {}
+      updateAutomationStatus();
+      return;
+    }
     relationFlow = flow;
     try {
       if (flow) sessionStorage.setItem(RELATION_FLOW_KEY, JSON.stringify(flow));
@@ -6306,7 +6474,8 @@
 
   function clearRelationFlow() {
     relationFlow = null;
-    if (relationRunning) return; // 正在执行的点击流程结束后自行退出
+    // 即使流程正在运行也要真正清存储；运行中的循环靠
+    // relationFeatureActive() 检查自行退出，saveRelationFlow 也不会再写回。
     try { sessionStorage.removeItem(RELATION_FLOW_KEY); } catch (_) {}
     updateAutomationStatus();
   }
@@ -6391,7 +6560,11 @@
   function startRelationFlow(feature) {
     if (!relationFeatureActive(feature)) return;
     const existing = readRelationFlow();
-    if (existing && existing.feature === feature && existing.phase !== 'error') return;
+    // 只有正在进行中的同功能流程才沿用；done/empty/error 都是终态，
+    // 重新开启时必须丢弃并新建，否则关掉再打开会永久卡死不再启动。
+    if (existing && existing.feature === feature
+      && !['done', 'empty', 'error'].includes(existing.phase)) return;
+    if (existing) clearRelationFlow();
     const flow = createRelationFlow(feature);
     if (existing && existing.feature !== feature) {
       for (const node of document.querySelectorAll('.xee-relation-highlight')) node.classList.remove('xee-relation-highlight');
@@ -6408,7 +6581,9 @@
   function fetchRelationPage(kind, handle, cursor = '') {
     const type = kind === 'following' ? 'XEE_FX_FOLLOWING' : 'XEE_FX_FOLLOWERS';
     const resultType = kind === 'following' ? 'XEE_FX_FOLLOWING_RESULT' : 'XEE_FX_FOLLOWERS_RESULT';
-    return requestBridge(type, { handle, count: RELATION_PAGE_SIZE, cursor: cursor || '' }, 22000).then((response) => {
+    // 后台关系列表预算约 18.7 秒（2 次 × 9 秒 + 退避），桥接超时须大于它，
+    // 否则第一页慢请求会在前台先超时、整批队列误判失败。
+    return requestBridge(type, { handle, count: RELATION_PAGE_SIZE, cursor: cursor || '' }, 30000).then((response) => {
       if (!response || (response.type && response.type !== resultType)) return null;
       if (!response.ok || !Array.isArray(response.users)) return null;
       return { users: response.users, cursor: response.cursor || '' };
@@ -6569,16 +6744,36 @@
   }
 
   // 只在主栏（关系列表所在列）中查找队列账号，减少遍历整页与侧栏推荐卡片。
+  // 扫描轮询频繁，缓存主栏根节点（路径变化或节点失效时重新查询）。
+  let cachedPrimaryColumnRoot = null;
+  let cachedPrimaryColumnPath = '';
   function primaryColumnRoot() {
-    if (location.pathname.replace(/\/+$/, '').toLowerCase().split('/').filter(Boolean).length !== 2) return null;
+    const path = location.pathname.replace(/\/+$/, '').toLowerCase();
+    if (path.split('/').filter(Boolean).length !== 2) return null;
+    if (cachedPrimaryColumnRoot?.isConnected && cachedPrimaryColumnPath === path) {
+      return cachedPrimaryColumnRoot;
+    }
     const root = document.querySelector('[data-testid="primaryColumn"]')
       || document.querySelector('main[role="main"]')
       || document.querySelector('main');
-    return root && !isSidebarCard(root) ? root : null;
+    cachedPrimaryColumnRoot = root && !isSidebarCard(root) ? root : null;
+    cachedPrimaryColumnPath = path;
+    return cachedPrimaryColumnRoot;
   }
 
+  // 卡片 handle 短时缓存：虚拟列表可能复用 DOM 节点，缓存只保留 1.5 秒，
+  // 足够覆盖一轮扫描的重复查询，又不会长期认错账号。
+  const relationCardHandleCache = new WeakMap();
   function relationCardHandle(container) {
     if (!container?.querySelectorAll) return '';
+    const cached = relationCardHandleCache.get(container);
+    if (cached && Date.now() - cached.at < 1500) return cached.handle;
+    const handle = relationCardHandleUncached(container);
+    relationCardHandleCache.set(container, { handle, at: Date.now() });
+    return handle;
+  }
+
+  function relationCardHandleUncached(container) {
     const handles = userHandlesIn(container);
     if (handles.length === 1) return handles[0];
     // 宽松兜底：链接 /<handle>、/<handle>/status/...、/<handle>/followers 等都能识别，
@@ -6625,12 +6820,20 @@
       if (!existing || score > existing.score) collection.set(normalized, { handle: normalized, container, score });
     };
     const root = primaryColumnRoot() || document;
-    // 1) 标准 UserCell 卡片（只取主栏里的，避免被侧栏或其它区域的同名账号干扰）。
-    for (const cell of Array.from(document.querySelectorAll('[data-testid="UserCell"]'))) {
-      if (!inPrimaryListArea(cell)) continue;
+    const bestMatch = () => {
+      if (!collection.size) return null;
+      const candidates = Array.from(collection.values()).sort((a, b) => b.score - a.score);
+      return { handle: candidates[0].handle, container: candidates[0].container };
+    };
+    // 1) 轻量路径：只查主栏已渲染的标准 UserCell，命中队列账号就直接返回，
+    //    不再每轮全量扫 li/listitem/全部按钮（平方级开销、滚动卡顿的主因）。
+    for (const cell of Array.from(root.querySelectorAll('[data-testid="UserCell"]'))) {
+      if (root === document && !inPrimaryListArea(cell)) continue;
       const handle = relationCardHandle(cell);
-      if (handle) consider(cell, handle);
+      if (handle && wanted.has(handle)) consider(cell, handle);
     }
+    const lightMatch = bestMatch();
+    if (lightMatch) return lightMatch;
     // 2) 主栏中非 UserCell 结构的用户行（li / 含资料链接与关注按钮的条目）。
     for (const row of root.querySelectorAll('li, [role="listitem"], [data-testid*="cell" i], [data-testid*="user" i]')) {
       if (row.closest('[data-testid="UserCell"]')) continue;
@@ -6663,9 +6866,7 @@
         break;
       }
     }
-    if (!collection.size) return null;
-    const candidates = Array.from(collection.values()).sort((a, b) => b.score - a.score);
-    return { handle: candidates[0].handle, container: candidates[0].container };
+    return bestMatch();
   }
 
   // 在关系列表里扫描：只要任意一个队列账号的卡片出现就直接返回；
@@ -6688,7 +6889,7 @@
     const pollMatch = async (ms) => {
       const end = Date.now() + ms;
       while (Date.now() < end) {
-        await relationDelay(70);
+        await relationDelay(180);
         if (!relationFeatureActive(flow.feature)) return { cancelled: true };
         const found = findRelationQueueMatch(flow);
         if (found) return found;
@@ -6727,7 +6928,9 @@
         const found = await pollMatch(loadingMore() ? 1500 : 1000);
         if (found?.cancelled) return found;
         if (found) return found;
-        if (readHeight() > Math.max(beforeHeight, readHeight()) + 4) {
+        // 与滚动前的高度比较：懒加载追加了新行时高度会增长，应继续扫描，
+        // 不能误判到底把队列剩余账号整批丢弃。
+        if (readHeight() > beforeHeight + 4) {
           bottomChecks = 0;
           continue;
         }
@@ -6813,19 +7016,27 @@
 
     setAutomationStep('relation', 2);
     setRelationAutomationStatusNotice(`正在定位目标卡片 @${handle}…`, 12000);
-    let card = presetCard?.isConnected ? presetCard : findUserCardContainerOnPage(handle);
+    let card = presetCard?.isConnected && relationCardHandle(presetCard) === handle
+      ? presetCard : findUserCardContainerOnPage(handle);
     if (!card) {
       // 列表是懒加载的：这里会耐心扫描并等待 X 追加更多用户行，
       // 确认到底后仍未找到才判定 not-in-list。
       const found = await revealRelationCard(flow);
       if (found?.container && found.handle === handle) card = found.container;
+      else if (found?.container && found.handle) {
+        // 扫描先命中了另一个队列账号：直接处理那个账号，
+        // 不要把本次扫描算作当前目标的失败重试。
+        return { ok: false, alternate: { handle: found.handle, container: found.container } };
+      }
     }
     if (!relationFeatureActive(flow.feature)) return { ok: false, cancelled: true };
     if (!card) return { ok: false, reason: flow.listExhausted ? 'not-in-list' : 'card-not-found' };
-    // 卡片上的蓝 V 标识与资料接口结果冲突时跳过，避免误操作。
+    // 回关：资料接口已确认蓝 V，卡片徽标选择器没匹配到只是 DOM 识别失败，
+    // 以接口结果为准继续，不要整批跳过。取关则相反：卡片明确显示蓝 V 时
+    // 仍跳过，避免误取关蓝 V。
     const cardBlueV = userCardHasBlueVerification(card);
     if (spec.targetIsBlue && !cardBlueV) {
-      return { ok: false, skipped: true, reason: '未能确认卡片上的蓝 V 标识，已跳过' };
+      bridgeSend('XEE_LOG', { line: `${spec.label} @${handle}：卡片未识别到蓝 V 徽标，以资料接口确认结果为准继续` });
     }
     if (!spec.targetIsBlue && cardBlueV) {
       return { ok: false, skipped: true, reason: '卡片显示为蓝 V，已跳过' };
@@ -6912,8 +7123,15 @@
     };
     // 逐页拉取，凑够本次上限就停，避免只取前 1 页导致大量非蓝 V 被漏掉。
     while (pages < RELATION_MAX_FETCH_PAGES && queue.length < limit) {
+      setRelationAutomationStatusNotice(
+        `${spec.label}：正在扫描账号列表第 ${pages + 1} 页，已扫描 ${scanned} 个、筛选出 ${queue.length}/${limit} 个…`,
+        15000,
+      );
       const page = await fetchRelationPage(spec.fetchKind || (spec.listPath === 'following' ? 'following' : 'followers'), ownHandle, cursor);
       if (!page) {
+        if (pages) {
+          bridgeSend('XEE_LOG', { line: `${spec.label}：第 ${pages + 1} 页获取失败，先处理已筛选出的 ${queue.length} 个账号` });
+        }
         if (!pages) {
           buildQueueFromPageCards();
           if (!queue.length) {
@@ -6944,6 +7162,7 @@
         queue.push({ handle, blueV });
         if (queue.length >= limit) break;
       }
+      bridgeSend('XEE_LOG', { line: `${spec.label}：第 ${pages} 页扫描完成，累计扫描 ${scanned} 个、筛选出 ${queue.length}/${limit} 个` });
       if (!page.cursor || page.cursor === cursor) { exhausted = true; break; }
       cursor = page.cursor;
     }
@@ -7084,14 +7303,23 @@
         saveRelationFlow(flow);
         return;
       }
-      const item = flow.queue.find((entry) => validHandle(entry?.handle) === match.handle);
+      let item = flow.queue.find((entry) => validHandle(entry?.handle) === match.handle);
       if (!item) {
         flow.nextAllowedAt = Date.now() + 300;
         saveRelationFlow(flow);
         return;
       }
 
-      const outcome = await processRelationTarget(flow, item, match.container);
+      let outcome = await processRelationTarget(flow, item, match.container);
+      // 扫描命中其他队列账号时直接改处理那个账号，不消耗原目标的重试次数。
+      for (let alternateCount = 0; outcome.alternate && alternateCount < 3; alternateCount += 1) {
+        const alternateItem = flow.queue.find(
+          (entry) => validHandle(entry?.handle) === outcome.alternate.handle,
+        );
+        if (!alternateItem) break;
+        item = alternateItem;
+        outcome = await processRelationTarget(flow, item, outcome.alternate.container);
+      }
       if (relationFlow !== flow) return;
       if (outcome.cancelled) return;
       if (outcome.rateLimited) return;
@@ -7276,6 +7504,8 @@
   async function automationTick() {
     updateAutomationStatus();
     if (automationRunning || !document.body) return;
+    // 功能刚开启、正在等新设置同步时不抢跑，避免用旧设置建队列/扫帖。
+    if (pendingAutomationEnable.size) return;
 
     if (activeRelationFeature()) {
       automationRunning = true;
