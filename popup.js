@@ -30,7 +30,8 @@ const DEFAULTS = {
   replyLanguageMode: 'ja',
   replyPostLanguage: ['zh', 'ja'],
   aiReplyCount: 5,
-  maxChars: 15,
+  maxCharsMin: 30,
+  maxCharsMax: 80,
   uiFontScale: 1,
   autoLike: true,
   autoReplyDraft: false,
@@ -367,7 +368,8 @@ function fillForm() {
   setValue('ai-provider', settings.aiProvider);
   setValue('ai-model', settings.aiModel);
   setValue('ai-count', settings.aiReplyCount);
-  setValue('ai-max-chars', Math.max(1, Math.min(280, Number(settings.maxChars) || 15)));
+  setValue('ai-max-chars-min', Math.max(1, Math.min(280, Number(settings.maxCharsMin) || 30)));
+  setValue('ai-max-chars-max', Math.max(1, Math.min(280, Number(settings.maxCharsMax) || 80)));
   setValue('ai-base-url', settings.aiBaseUrl);
   setValue('ollama-url', settings.aiOllamaUrl);
   setValue('ollama-model', settings.aiOllamaModel);
@@ -526,7 +528,8 @@ function buildAiPatch() {
     aiOllamaUrl: $('ollama-url').value.trim() || settings.aiOllamaUrl,
     aiOllamaModel: $('ollama-model').value.trim() || settings.aiOllamaModel,
     aiReplyCount: Math.max(1, Math.min(10, Number($('ai-count').value) || 5)),
-    maxChars: Math.max(1, Math.min(280, Math.round(Number($('ai-max-chars').value) || 15))),
+    maxCharsMin: Math.max(1, Math.min(280, Math.round(Number($('ai-max-chars-min').value) || 30))),
+    maxCharsMax: Math.max(1, Math.min(280, Math.round(Number($('ai-max-chars-max').value) || 80))),
     aiSysPrompt: $('system-prompt').value.trim() || DEFAULTS.aiSysPrompt,
     aiPromptTemplates: templateList,
     aiSelectedPromptId: selectedTemplateId,
@@ -755,7 +758,8 @@ const SETTING_TOOLTIPS = {
   'ai-provider': 'AI 回复的生成服务',
   'ai-model': '生成服务使用的模型名',
   'ai-count': '每次生成几个候选回复',
-  'ai-max-chars': '每条回复的最大字数',
+  'ai-max-chars-min': '每条回复随机字数上限的下限',
+  'ai-max-chars-max': '每条回复随机字数上限的上限',
   'theme-mode': '面板颜色模式',
   'font-scale': '面板字体大小',
   'leaderboard-enabled': '在 X 页面显示本页热度榜',
@@ -872,7 +876,7 @@ function onSettingChanged(id, group, immediate) {
 }
 
 const AUTO_SAVE_GROUPS = {
-  ai: ['ai-provider', 'ai-model', 'ai-count', 'ai-max-chars', 'ai-base-url', 'ollama-url', 'ollama-model', 'ai-key', 'system-prompt', 'prompt-template', 'prompt-text', 'temporary-chat'],
+  ai: ['ai-provider', 'ai-model', 'ai-count', 'ai-max-chars-min', 'ai-max-chars-max', 'ai-base-url', 'ollama-url', 'ollama-model', 'ai-key', 'system-prompt', 'prompt-template', 'prompt-text', 'temporary-chat'],
   automation: ['auto-like', 'auto-draft', 'reply-language-mode', 'reply-post-language-auto', 'reply-post-language-en', 'reply-post-language-zh', 'reply-post-language-ja', 'follow-region-zh', 'follow-region-ja', 'follow-region-en', 'daily-like-limit', 'daily-reply-limit', 'full-reply-interval-min', 'full-reply-interval-max', 'full-reply-exclude-blue', 'full-reply-exclude-text-only', 'full-reply-exclude-image-only', 'full-reply-exclude-mutual', 'own-handles', 'blocked-user-ids', 'enter-min', 'enter-max', 'after-reply-like-min', 'after-reply-like-max', 'humanize-actions', 'human-action-min', 'human-action-max', 'human-pause-min', 'human-pause-max', 'human-idle-min', 'human-idle-max', 'auto-follow', 'follow-max-followers', 'follow-max-following', 'follow-min-ratio', 'follow-interval', 'follow-cooldown-min', 'follow-cooldown-max', 'unfollow-max-per-run', 'clean-reply-days-ago', 'clean-reply-daily-max', 'clean-reply-include-nested', 'clean-reply-interval-min', 'clean-reply-interval-max'],
   display: ['theme-mode', 'font-scale', 'leaderboard-enabled', 'leaderboard-count', 'stalled-threshold', 'trending-threshold', 'viral-threshold', 'high-reply-rate', 'high-retweet-rate', 'high-like-rate', 'badge-icon-enabled'],
 };

@@ -35,7 +35,8 @@
     replyLanguageMode: 'ja',
     replyPostLanguage: ['zh', 'ja'],
     aiReplyCount: 5,
-    maxChars: 15,
+    maxCharsMin: 30,
+  maxCharsMax: 80,
     uiFontScale: 1.2,
     autoLike: true,
     autoReplyDraft: false,
@@ -3146,9 +3147,16 @@
     return `请使用与帖子相同的语言（${label}）回复，不要使用其他语言。`;
   }
 
+  let maxReplyCharsCache = { value: 0, at: 0 };
   function maxReplyChars() {
-    const value = Math.round(Number(settings.maxChars));
-    return Number.isFinite(value) && value > 0 ? Math.min(280, value) : 15;
+    // 同一次生成内保持一致：5 秒内复用同一个随机字数上限。
+    if (maxReplyCharsCache.value && Date.now() - maxReplyCharsCache.at < 5000) return maxReplyCharsCache.value;
+    const lo = Math.max(1, Math.min(280, Math.round(Number(settings.maxCharsMin)) || 30));
+    const hi = Math.max(1, Math.min(280, Math.round(Number(settings.maxCharsMax)) || 80));
+    const min = Math.min(lo, hi); const max = Math.max(lo, hi);
+    const value = min + Math.floor(Math.random() * (max - min + 1));
+    maxReplyCharsCache = { value, at: Date.now() };
+    return value;
   }
 
   function getTemplateText(template, requestedCount = settings.aiReplyCount) {

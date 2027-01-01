@@ -26,9 +26,9 @@ test('keyboard shortcuts are removed', () => {
 });
 
 test('{max} prompt variable is configurable', () => {
-  assert.match(read('popup.html'), /id="ai-max-chars"/);
-  assert.match(read('popup.js'), /maxChars: Math\.max\(1, Math\.min\(280/);
-  assert.match(read('popup.js'), /'ai-max-chars'/);
+  assert.match(read('popup.html'), /id="ai-max-chars-min"/);
+  assert.match(read('popup.js'), /maxCharsMin: Math\.max\(1, Math\.min\(280/);
+  assert.match(read('popup.js'), /'ai-max-chars-min'/);
   assert.match(read('content.js'), /function maxReplyChars\(\)/);
   assert.match(read('content.js'), /replaceAll\('\{max\}', String\(maxReplyChars\(\)\)\)/);
 });
@@ -48,15 +48,15 @@ test('reply templates redesigned except default, old defaults migrate', () => {
 test('human rhythm ranges use wave layout with in-input units, version 1.2', () => {
   const html = read('popup.html');
   assert.doesNotMatch(html, /最少|最短|最长|暂停秒数/);
-  assert.equal((html.match(/range-wave/g) || []).length, 9);
-  assert.equal((html.match(/range-unit/g) || []).length, 35);
+  assert.equal((html.match(/range-wave/g) || []).length, 10);
+  assert.equal((html.match(/range-unit/g) || []).length, 36);
   assert.match(read('popup.css'), /\.range-unit\{[^}]*pointer-events:none/);
   assert.equal(JSON.parse(read('manifest.json')).version, '1.2.1');
 });
 
 test('human rhythm ranges one per row with one-line hints', () => {
   const html = read('popup.html');
-  assert.equal((html.match(/range-hint/g) || []).length, 9);
+  assert.equal((html.match(/range-hint/g) || []).length, 10);
   assert.match(read('popup.css'), /\.range-grid\{grid-template-columns:1fr;/);
   assert.match(read('popup.css'), /\.range-hint\{[^}]*white-space:nowrap/);
 });
