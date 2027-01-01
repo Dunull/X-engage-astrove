@@ -414,3 +414,15 @@ input:focus,textarea:focus,select:focus{border-color:#c9a3e8;box-shadow:0 0 0 3p
 .badge-preview-average{opacity:.8}
 
 .badge-style-options.is-disabled{opacity:.45;pointer-events:none}
+.feature-block{margin:0 0 12px;padding:10px;border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.55)}
+.feature-head{align-items:center;margin:0 0 8px}
+.feature-head strong{font-size:15px}
+.feature-head .page-automation-toggle{min-width:96px;padding:10px 22px;border-radius:99px;font-size:14px;font-weight:800}
+.feature-settings{margin:6px 0 0;padding:8px 10px;box-shadow:none}
+.feature-settings,.feature-settings .field>span,.feature-settings .control-row strong,.feature-settings .card-title{font-size:12px;font-weight:500;color:#4c4353}
+.feature-settings .card-title{margin-bottom:6px;color:#6b5568}
+.feature-settings .control-row{padding:4px 0}
+.feature-settings .field{margin:4px 0}
+.feature-settings input,.feature-settings select,.feature-settings textarea{padding:5px 8px;font-size:12px}
+:root[data-theme="dark"] .feature-block{background:rgba(255,255,255,.04)}
+:root[data-theme="dark"] .feature-settings,:root[data-theme="dark"] .feature-settings .field>span,:root[data-theme="dark"] .feature-settings .control-row strong{color:#d8d0de}
