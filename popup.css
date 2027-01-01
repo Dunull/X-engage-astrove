@@ -405,10 +405,12 @@ input:focus,textarea:focus,select:focus{border-color:#c9a3e8;box-shadow:0 0 0 3p
 .badge-style-option{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;padding:7px 8px;border:1px solid var(--line,#e5e1e8);border-radius:10px;cursor:pointer}
 .badge-style-option:hover{border-color:#c9b8e8}
 .badge-style-option:has(input:checked){border-color:#8a6af5;background:rgba(138,106,245,.08);box-shadow:0 0 0 1px #8a6af5}
-.badge-style-option input{margin:0;accent-color:#8a6af5}
+.badge-style-option input{position:absolute;opacity:0;pointer-events:none}
+.badge-style-option{position:relative;justify-content:center}
+.badge-style-option--icons{padding:9px 8px}
+.badge-icon-sample{font-size:16px;letter-spacing:.18em;color:inherit}
 .badge-style-name{font-size:12px;font-weight:650;margin-right:2px}
 .badge-preview-chip{display:inline-flex;align-items:center;padding:2px 8px;font-size:12px;font-weight:700;line-height:1.5;white-space:nowrap}
 .badge-preview-average{opacity:.8}
 
-.badge-icon-sample{font-size:12px;color:#8a8494;letter-spacing:.08em}
 .badge-style-options.is-disabled{opacity:.45;pointer-events:none}

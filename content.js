@@ -1652,11 +1652,15 @@
 
   const BADGE_ICON_SETS = {
     emoji: { wilted: '🥀', viral: '🔥', trending: '🚀', normal: '🌱' },
-    symbol: { wilted: '▽', viral: '★', trending: '▲', normal: '●' },
-    arrow: { wilted: '↘', viral: '⇈', trending: '↗', normal: '→' },
-    dot: { wilted: '●', viral: '●', trending: '●', normal: '●' },
-    spark: { wilted: '❄', viral: '🔥', trending: '⚡', normal: '✨' },
     text: { wilted: '停', viral: '爆', trending: '涨', normal: '稳' },
+    arrow: { wilted: '↘', viral: '⇈', trending: '↗', normal: '→' },
+    weather: { wilted: '🌧', viral: '☀', trending: '⛅', normal: '☁' },
+    plant: { wilted: '🍂', viral: '🌳', trending: '🌿', normal: '🌱' },
+    animal: { wilted: '🐌', viral: '🐆', trending: '🐇', normal: '🐢' },
+    heart: { wilted: '🤍', viral: '❤️', trending: '🧡', normal: '💛' },
+    star: { wilted: '☆', viral: '🌟', trending: '⭐', normal: '★' },
+    signal: { wilted: '▁', viral: '█', trending: '▅', normal: '▃' },
+    moon: { wilted: '🌑', viral: '🌕', trending: '🌓', normal: '🌒' },
   };
   function badgeIconFor(tier) {
     if (settings.badgeIconEnabled === false) return '';

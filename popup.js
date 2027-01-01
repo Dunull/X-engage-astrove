@@ -300,31 +300,28 @@ function renderBadgeStyleOptions(selected) {
   const host = $('badge-style-options');
   if (!host) return;
   host.innerHTML = BADGE_STYLES.map((style) => `
-    <label class="badge-style-option">
+    <label class="badge-style-option badge-style-option--chip" title="${BADGE_STYLE_LABELS[style]}">
       <input type="radio" name="badge-style" id="badge-style-${style}" value="${style}"${style === selected ? ' checked' : ''}>
-      <span class="badge-style-name">${BADGE_STYLE_LABELS[style]}</span>
-      <span class="badge-preview-chip" style="${BADGE_PREVIEW_CSS[style]}">🔥近1.2万/h</span>
-      <span class="badge-preview-chip badge-preview-average" style="${BADGE_PREVIEW_CSS[style]}">均3.4千/h</span>
+      <span class="badge-preview-chip" style="${BADGE_PREVIEW_CSS[style]}">1.2万/h</span>
     </label>`).join('');
   for (const input of host.querySelectorAll('input[name="badge-style"]')) {
     input.addEventListener('change', () => onSettingChanged(input.id, 'display', true));
   }
 }
 
-const BADGE_ICON_STYLES = ['emoji', 'symbol', 'arrow', 'dot', 'spark', 'text'];
-const BADGE_ICON_LABELS = { emoji: '表情图标', symbol: '符号图标', arrow: '箭头图标', dot: '圆点图标', spark: '火花图标', text: '文字图标' };
+const BADGE_ICON_STYLES = ['emoji', 'text', 'arrow', 'weather', 'plant', 'animal', 'heart', 'star', 'signal', 'moon'];
+const BADGE_ICON_LABELS = { emoji: '默认图标', text: '文字图标', arrow: '箭头图标', weather: '天气图标', plant: '植物图标', animal: '动物图标', heart: '心形图标', star: '星星图标', signal: '信号图标', moon: '月亮图标' };
 const BADGE_ICON_SAMPLES = {
-  emoji: '🥀 🔥 🚀 🌱', symbol: '▽ ★ ▲ ●', arrow: '↘ ⇈ ↗ →',
-  dot: '● ● ● ●', spark: '❄ 🔥 ⚡ ✨', text: '停 爆 涨 稳',
+  emoji: '🥀 🌱 🚀 🔥', text: '停 稳 涨 爆', arrow: '↘ → ↗ ⇈',
+  weather: '🌧 ☁ ⛅ ☀', plant: '🍂 🌱 🌿 🌳', animal: '🐌 🐢 🐇 🐆',
+  heart: '🤍 💛 🧡 ❤️', star: '☆ ★ ⭐ 🌟', signal: '▁ ▃ ▅ █', moon: '🌑 🌒 🌓 🌕',
 };
 function renderBadgeIconOptions(selected) {
   const host = $('badge-icon-options');
   if (!host) return;
   host.innerHTML = BADGE_ICON_STYLES.map((style) => `
-    <label class="badge-style-option">
+    <label class="badge-style-option badge-style-option--icons" title="${BADGE_ICON_LABELS[style]}">
       <input type="radio" name="badge-icon-style" id="badge-icon-${style}" value="${style}"${style === selected ? ' checked' : ''}>
-      <span class="badge-style-name">${BADGE_ICON_LABELS[style]}</span>
-      <span class="badge-preview-chip" style="${BADGE_PREVIEW_CSS['pill-solid']}">${BADGE_ICON_SAMPLES[style].split(' ')[1]}近1.2万/h</span>
       <span class="badge-icon-sample">${BADGE_ICON_SAMPLES[style]}</span>
     </label>`).join('');
   for (const input of host.querySelectorAll('input[name="badge-icon-style"]')) {

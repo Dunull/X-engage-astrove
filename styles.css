@@ -695,5 +695,4 @@ html[data-xee-theme="dark"] .xee-relation-highlight { outline-color: #a58ae8 !im
 
 /* 徽章图标开关与样式 */
 .xee-heat-badge[data-icon-style="off"] .xee-heat-recent::before{content:none}
-.xee-heat-badge[data-icon-style="dot"] .xee-heat-recent::before{color:var(--xee-tier);font-size:.72em}
 .xee-heat-badge[data-icon-style="text"] .xee-heat-recent::before{font-weight:900}

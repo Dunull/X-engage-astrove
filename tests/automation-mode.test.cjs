@@ -100,14 +100,19 @@ test('badge styles: colorful kept, old two removed, 12 new styles as radio chips
   assert.match(css, /data-style="solid"[^}]*background:var\(--xee-tier\) !important/);
 });
 
-test('badge icon toggle and 6 icon styles as radio options', () => {
+test('badge icon toggle and 10 icon styles as symbol-only radio options', () => {
   assert.match(read('popup.html'), /id="badge-icon-enabled"/);
   assert.match(read('popup.html'), /id="badge-icon-options"/);
-  assert.match(read('popup.js'), /name="badge-icon-style"/);
+  const js = read('popup.js');
+  assert.match(js, /name="badge-icon-style"/);
+  assert.match(js, /emoji: '默认图标'/);
+  assert.match(js, />1\.2万\/h<\/span>/);
+  assert.doesNotMatch(js, /badge-style-name/);
   const content = read('content.js');
-  for (const style of ['emoji','symbol','arrow','dot','spark','text']) {
-    assert.match(content, new RegExp(`${style}: \\{ wilted:`), style);
+  for (const style of ['emoji','text','arrow','weather','plant','animal','heart','star','signal','moon']) {
+    assert.match(content, new RegExp(`${style}: \{ wilted:`), style);
   }
+  assert.doesNotMatch(content, /symbol: \{|dot: \{|spark: \{/);
   assert.match(content, /badgeIconEnabled: true/);
   assert.match(read('styles.css'), /data-icon-style="off"/);
 });
