@@ -33,3 +33,15 @@ test('{max} prompt variable is configurable', () => {
   assert.match(read('content.js'), /function maxReplyChars\(\)/);
   assert.match(read('content.js'), /replaceAll\('\{max\}', String\(maxReplyChars\(\)\)\)/);
 });
+
+test('reply templates redesigned except default, old defaults migrate', () => {
+  for (const name of ['background.js', 'content.js', 'popup.js']) {
+    const src = read(name);
+    assert.match(src, /默认评论.*为我生成针对该推文的\{count\}条评论/, name);
+    for (const label of ['随口短评', '共鸣互动', '观点站队', '吐槽玩梗', '日常生活感', '新闻吃瓜点评']) {
+      assert.match(src, new RegExp(label), `${name} ${label}`);
+    }
+    if (name !== 'background.js') assert.doesNotMatch(src, /友好、真诚的互动评论|能引导讨论的提问式评论/, name);
+  }
+  assert.match(read('background.js'), /promptTemplatesV2Migrated/);
+});

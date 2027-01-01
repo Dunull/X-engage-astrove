@@ -20,9 +20,12 @@ const DEFAULT_SETTINGS = {
   aiSysPrompt: 'あなたはSNSを利用する普通のユーザーです。自然で親しみやすい日本語の返信を一文だけ作成してください。返信本文のみを出力し、最大{max}文字、引用符・絵文字・ハッシュタグ・文末の句点は使わないでください。',
   aiPromptTemplates: [
     { id: 'default', name: '默认评论', prompt: '[推文内容]\n\n为我生成针对该推文的{count}条评论，每条评论用代码块包裹' },
-    { id: 'short', name: '短评（{max}字内）', prompt: '[推文内容]\n\n生成{count}条{max}字以内的口语短评，每条用代码块包裹' },
-    { id: 'friendly', name: '友好互动', prompt: '[推文内容]\n\n生成{count}条友好、真诚的互动评论，每条用代码块包裹' },
-    { id: 'question', name: '提问引导', prompt: '[推文内容]\n\n生成{count}条能引导讨论的提问式评论，每条用代码块包裹' },
+    { id: 'short', name: '随口短评', prompt: '[推文内容]\n\n只抓帖子里最有感觉的一个点，像刷到随手回一句：口语、带语气词、可以省略和倒装，不要复述帖子内容，不要升华总结。日文可自然带〜、笑、草之类但别堆砌，中文就像跟朋友随口吐槽。每条单独放在一个代码块中，不要编号、不要解释；{count}条角度互不重复，每条{max}字以内，句末不加句号，不加话题标签，表情最多1个且不要每条都加。像真人随手打的，不要翻译腔、不要AI总结腔。' },
+    { id: 'friendly', name: '共鸣互动', prompt: '[推文内容]\n\n先接住对方的情绪或处境，再补一句自己的感受，结尾可以自然抛一个小问题引对方回复。不要客服式安慰，不要说教，不要空喊加油。每条单独放在一个代码块中，不要编号、不要解释；{count}条角度互不重复，每条{max}字以内，句末不加句号，不加话题标签，表情最多1个且不要每条都加。像真人随手打的，不要翻译腔、不要AI总结腔。' },
+    { id: 'question', name: '观点站队', prompt: '[推文内容]\n\n明确选边表态：一句观点加一句具体理由或反问，落到帖子里的具体画面或机制上，不要空喊，不要两边讨好。语气可以有点狠，但不骂人、不攻击群体、不编造帖子里没有的事实。每条单独放在一个代码块中，不要编号、不要解释；{count}条角度互不重复，每条{max}字以内，句末不加句号，不加话题标签，表情最多1个且不要每条都加。像真人随手打的，不要翻译腔、不要AI总结腔。' },
+    { id: 'tsukkomi', name: '吐槽玩梗', prompt: '[推文内容]\n\n抓帖子里最离谱或最好笑的一个细节吐槽，用类比、夸张或反差制造笑点，梗要一读就懂，不要解释笑点，不要硬凑谐音梗，不要复述事件经过。每条单独放在一个代码块中，不要编号、不要解释；{count}条角度互不重复，每条{max}字以内，句末不加句号，不加话题标签，表情最多1个且不要每条都加。像真人随手打的，不要翻译腔、不要AI总结腔。' },
+    { id: 'daily', name: '日常生活感', prompt: '[推文内容]\n\n像普通女生日常刷到随手回的：带一点生活气息，只用和帖子相关的日常细节（吃喝、天气、通勤、花钱、恋爱日常等），句子连着写、少空行，结尾用语气词或小表情自然收住。每条单独放在一个代码块中，不要编号、不要解释；{count}条角度互不重复，每条{max}字以内，句末不加句号，不加话题标签，表情最多1个且不要每条都加。像真人随手打的，不要翻译腔、不要AI总结腔。' },
+    { id: 'news', name: '新闻吃瓜点评', prompt: '[推文内容]\n\n适合事故、社会、娱乐新闻帖：先点出帖子里最关键的具体事实，再给一句自己的观点，观点落到责任、机制或人性上。不要复述新闻稿，不要把未证实的说法写成事实，不要只罗列事实没有观点。每条单独放在一个代码块中，不要编号、不要解释；{count}条角度互不重复，每条{max}字以内，句末不加句号，不加话题标签，表情最多1个且不要每条都加。像真人随手打的，不要翻译腔、不要AI总结腔。' },
   ],
   aiSelectedPromptId: 'default',
   aiTemporaryChat: true,
@@ -148,6 +151,27 @@ async function getSettings() {
   // 'non-blue'，避免升级后行为突然反转；需要新行为的用户重新勾选即可。
   if (Array.isArray(sync.fullReplyExclude) && sync.fullReplyExclude.includes('blue')) {
     migratedFollowDefaults.fullReplyExclude = sync.fullReplyExclude.filter((value) => value !== 'blue');
+  }
+  if (!sync.promptTemplatesV2Migrated) {
+    // 回复模板重新设计：只替换没改过的旧默认模板，用户自己改过的保留；
+    // 新增模板（吐槽玩梗/日常生活感/新闻吃瓜点评）补进列表。
+    const oldDefaultPrompts = {
+      short: ['[推文内容]\n\n生成{count}条15字以内的口语短评，每条用代码块包裹',
+        '[推文内容]\n\n生成{count}条{max}字以内的口语短评，每条用代码块包裹'],
+      friendly: ['[推文内容]\n\n生成{count}条友好、真诚的互动评论，每条用代码块包裹'],
+      question: ['[推文内容]\n\n生成{count}条能引导讨论的提问式评论，每条用代码块包裹'],
+    };
+    const current = Array.isArray(sync.aiPromptTemplates) ? sync.aiPromptTemplates : [];
+    const next = current.map((item) => {
+      const replacement = DEFAULT_SETTINGS.aiPromptTemplates.find((t) => t.id === item?.id);
+      return replacement && (oldDefaultPrompts[item.id] || []).includes(item.prompt)
+        ? { ...replacement } : item;
+    });
+    for (const template of DEFAULT_SETTINGS.aiPromptTemplates) {
+      if (!next.some((item) => item?.id === template.id)) next.push({ ...template });
+    }
+    migratedFollowDefaults.aiPromptTemplates = next;
+    migratedFollowDefaults.promptTemplatesV2Migrated = true;
   }
   if (!sync.replyDefaultsMigrated) {
     migratedFollowDefaults.fullReplyExclude = [...DEFAULT_SETTINGS.fullReplyExclude];
