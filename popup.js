@@ -96,7 +96,7 @@ const POPUP_FONT_SIZES = [8, 9, 10, 11, 12, 13, 16, 18, 21];
 const darkScheme = window.matchMedia?.('(prefers-color-scheme: dark)') || null;
 
 const $ = (id) => document.getElementById(id);
-const REPLY_POST_LANGUAGES = ['en', 'zh', 'ja', 'other'];
+const REPLY_POST_LANGUAGES = ['en', 'zh', 'ja'];
 const FOLLOW_REGION_LANGUAGES = ['zh', 'ja', 'en'];
 
 function normalizeSelection(raw, allowed, fallback, legacyAll = fallback) {
@@ -816,7 +816,7 @@ function onSettingChanged(id, group, immediate) {
 
 const AUTO_SAVE_GROUPS = {
   ai: ['ai-provider', 'ai-model', 'ai-count', 'ai-max-chars', 'ai-base-url', 'ollama-url', 'ollama-model', 'ai-key', 'system-prompt', 'prompt-template', 'prompt-text', 'temporary-chat'],
-  automation: ['auto-like', 'auto-draft', 'reply-language-mode', 'reply-post-language-auto', 'reply-post-language-en', 'reply-post-language-zh', 'reply-post-language-ja', 'reply-post-language-other', 'follow-region-zh', 'follow-region-ja', 'follow-region-en', 'daily-like-limit', 'daily-reply-limit', 'full-reply-per-run-limit', 'full-reply-max-per-minute', 'full-reply-exclude-blue', 'full-reply-exclude-text-only', 'full-reply-exclude-image-only', 'full-reply-exclude-mutual', 'own-handles', 'blocked-user-ids', 'enter-min', 'enter-max', 'after-reply-like-min', 'after-reply-like-max', 'humanize-actions', 'human-action-min', 'human-action-max', 'human-pause-min', 'human-pause-max', 'human-idle-min', 'human-idle-max', 'auto-follow', 'follow-max-followers', 'follow-max-following', 'follow-min-ratio', 'follow-interval', 'follow-cooldown-min', 'follow-cooldown-max', 'unfollow-max-per-run', 'clean-reply-days-ago', 'clean-reply-daily-max', 'clean-reply-include-nested'],
+  automation: ['auto-like', 'auto-draft', 'reply-language-mode', 'reply-post-language-auto', 'reply-post-language-en', 'reply-post-language-zh', 'reply-post-language-ja', 'follow-region-zh', 'follow-region-ja', 'follow-region-en', 'daily-like-limit', 'daily-reply-limit', 'full-reply-per-run-limit', 'full-reply-max-per-minute', 'full-reply-exclude-blue', 'full-reply-exclude-text-only', 'full-reply-exclude-image-only', 'full-reply-exclude-mutual', 'own-handles', 'blocked-user-ids', 'enter-min', 'enter-max', 'after-reply-like-min', 'after-reply-like-max', 'humanize-actions', 'human-action-min', 'human-action-max', 'human-pause-min', 'human-pause-max', 'human-idle-min', 'human-idle-max', 'auto-follow', 'follow-max-followers', 'follow-max-following', 'follow-min-ratio', 'follow-interval', 'follow-cooldown-min', 'follow-cooldown-max', 'unfollow-max-per-run', 'clean-reply-days-ago', 'clean-reply-daily-max', 'clean-reply-include-nested'],
   display: ['theme-mode', 'font-scale', 'leaderboard-enabled', 'leaderboard-count', 'stalled-threshold', 'trending-threshold', 'viral-threshold', 'high-reply-rate', 'high-retweet-rate', 'high-like-rate', 'badge-icon-enabled'],
 };
 

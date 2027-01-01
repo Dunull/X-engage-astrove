@@ -30,7 +30,6 @@
 
 
     <section class="tab-panel is-active" id="tab-ai">
-      <div class="section-heading"><div><h2>自动回复</h2></div><span class="pill-tag">自动保存</span></div>
 
       <div class="feature-block">
         <div class="control-row feature-head">
@@ -38,20 +37,19 @@
           <button class="button button-secondary page-automation-toggle" id="auto-reply-full" type="button" aria-label="当前标签页全自动回复" aria-pressed="false" disabled>启用</button>
         </div>
       <div class="settings-card automation-card feature-settings">
-        <span class="card-title">回复与草稿</span>
+
         <div class="control-row"><div><strong>全自动回复后自动点赞</strong></div><label class="switch"><input id="auto-like" type="checkbox" aria-label="全自动回复后自动点赞"><span></span></label></div>
         <div class="control-row"><div><strong>自动生成回复草稿</strong></div><label class="switch"><input id="auto-draft" type="checkbox"><span></span></label></div>
         <label class="field"><span>回复的语言</span><select id="reply-language-mode"><option value="auto">自动</option><option value="en">英文</option><option value="zh">中文</option><option value="ja">日语</option></select></label>
         <div class="field"><span>回复帖子的语言</span><div class="reply-language-options" role="group" aria-label="回复帖子的语言">
-          <label><input id="reply-post-language-auto" type="checkbox" value="auto"><span>自动</span></label>
+          <label><input id="reply-post-language-auto" type="checkbox" value="auto"><span>全部</span></label>
           <label><input id="reply-post-language-en" type="checkbox" value="en"><span>英文</span></label>
           <label><input id="reply-post-language-zh" type="checkbox" value="zh"><span>中文</span></label>
           <label><input id="reply-post-language-ja" type="checkbox" value="ja"><span>日文</span></label>
-          <label><input id="reply-post-language-other" type="checkbox" value="other"><span>其他</span></label>
         </div></div>
       </div>
       <div class="settings-card automation-card feature-settings">
-        <span class="card-title">上限与名单</span>        <div class="field-grid three-fields">
+        <div class="field-grid three-fields">
           <label class="field"><span>自动点赞上限</span><input id="daily-like-limit" type="number" min="1" max="2000" step="1"></label>
           <label class="field"><span>自动回复上限</span><input id="daily-reply-limit" type="number" min="1" max="2000" step="1"></label>
           <label class="field"><span>全自动回复每次</span><input id="full-reply-per-run-limit" type="number" min="1" max="2000" step="1"></label>
@@ -73,7 +71,7 @@
           <button class="button button-secondary page-automation-toggle" id="clean-replies-full" type="button" aria-label="当前标签页全自动清理回复" aria-pressed="false" disabled>启用</button>
         </div>
       <div class="settings-card automation-card feature-settings">
-        <span class="card-title">全自动清理回复</span>
+
         <div class="field-grid three-fields">
           <label class="field"><span>清理多少天前的</span><input id="clean-reply-days-ago" type="number" min="0" max="3650" step="1"></label>
           <label class="field"><span>每天最多清理</span><input id="clean-reply-daily-max" type="number" min="1" max="2000" step="1"></label>
@@ -111,7 +109,6 @@
     </section>
 
     <section class="tab-panel" id="tab-automation">
-      <div class="section-heading"><div><h2>自动关注</h2></div></div>
 
 
 
@@ -175,7 +172,6 @@
     </section>
 
     <section class="tab-panel" id="tab-badges">
-      <div class="section-heading"><div><h2>显示设置</h2></div></div>
       <div class="settings-card">
         <span class="card-title">颜色和字体</span>
         <label class="field"><span>颜色模式</span><select id="theme-mode"><option value="system">跟随系统</option><option value="light">亮色模式</option><option value="dark">深色模式</option></select></label>
@@ -208,7 +204,6 @@
     </section>
 
     <section class="tab-panel" id="tab-overview">
-      <div class="section-heading"><div><h2>总览</h2></div></div>
       <div class="stat-grid">
         <article class="stat-card"><span class="stat-icon violet">✦</span><div><small>今日回复 / 草稿</small><strong id="reply-count">0 / 0</strong></div></article>
         <article class="stat-card"><span class="stat-icon orange">♥</span><div><small>今日点赞</small><strong id="like-count">0</strong></div></article>

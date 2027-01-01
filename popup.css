@@ -426,3 +426,9 @@ input:focus,textarea:focus,select:focus{border-color:#c9a3e8;box-shadow:0 0 0 3p
 .feature-settings input,.feature-settings select,.feature-settings textarea{padding:5px 8px;font-size:12px}
 :root[data-theme="dark"] .feature-block{background:rgba(255,255,255,.04)}
 :root[data-theme="dark"] .feature-settings,:root[data-theme="dark"] .feature-settings .field>span,:root[data-theme="dark"] .feature-settings .control-row strong{color:#d8d0de}
+.settings-card .field{display:flex;align-items:center;gap:8px}
+.settings-card .field>span{flex:0 0 auto;margin:0}
+.settings-card .field>input,.settings-card .field>select{flex:1;min-width:0}
+.settings-card .field:has(>textarea){flex-direction:column;align-items:stretch}
+.settings-card .field:has(>.reply-language-options){align-items:center}
+.settings-card .field>.reply-language-options{flex:1}
