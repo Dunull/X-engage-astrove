@@ -28,7 +28,8 @@ test('keyboard shortcuts are removed', () => {
 test('reply chars random range setting', () => {
   assert.match(read('popup.html'), /id="ai-max-chars-min"/);
   assert.match(read('popup.html'), /id="ai-max-chars-max"/);
-  assert.match(read('content.js'), /function maxReplyChars\(\)/);
+  assert.match(read('content.js'), /字数范围必须遵守/);
+  assert.match(read('content.js'), /回复语言必须遵守/);
 });
 
 test('reply templates redesigned except default, old defaults migrate', () => {
