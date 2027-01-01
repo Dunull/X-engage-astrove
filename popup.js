@@ -296,13 +296,20 @@ const BADGE_STYLE_LABELS = {
   glass: '毛玻璃', neon: '霓虹发光', terminal: '等宽终端', ticket: '票据虚线',
   stamp: '印章', bubble: '圆润气泡', underline: '极简下划线', blackgold: '深邃黑金', candy: '糖果条纹',
 };
+function currentBadgeIcon() {
+  if (!$('badge-icon-enabled')?.checked) return '';
+  const style = document.querySelector('input[name="badge-icon-style"]:checked')?.value || settings.badgeIconStyle || 'emoji';
+  const sample = BADGE_ICON_SAMPLES[style] || BADGE_ICON_SAMPLES.emoji;
+  return `${sample.split(' ')[3]} `;
+}
+
 function renderBadgeStyleOptions(selected) {
   const host = $('badge-style-options');
   if (!host) return;
   host.innerHTML = BADGE_STYLES.map((style) => `
     <label class="badge-style-option badge-style-option--chip" title="${BADGE_STYLE_LABELS[style]}">
       <input type="radio" name="badge-style" id="badge-style-${style}" value="${style}"${style === selected ? ' checked' : ''}>
-      <span class="badge-preview-chip" style="${BADGE_PREVIEW_CSS[style]}">1.2万/h</span>
+      <span class="badge-preview-chip" style="${BADGE_PREVIEW_CSS[style]}">${currentBadgeIcon()}近 1.2k/h</span>
     </label>`).join('');
   for (const input of host.querySelectorAll('input[name="badge-style"]')) {
     input.addEventListener('change', () => onSettingChanged(input.id, 'display', true));
@@ -325,7 +332,7 @@ function renderBadgeIconOptions(selected) {
       <span class="badge-icon-sample">${BADGE_ICON_SAMPLES[style]}</span>
     </label>`).join('');
   for (const input of host.querySelectorAll('input[name="badge-icon-style"]')) {
-    input.addEventListener('change', () => onSettingChanged(input.id, 'display', true));
+    input.addEventListener('change', () => { onSettingChanged(input.id, 'display', true); renderBadgeStyleOptions(document.querySelector('input[name="badge-style"]:checked')?.value || 'pill-solid'); });
   }
   host.classList.toggle('is-disabled', !$('badge-icon-enabled').checked);
 }
@@ -409,9 +416,9 @@ function fillForm() {
   setValue('high-reply-rate', settings.highReplyRate);
   setValue('high-retweet-rate', settings.highRetweetRate);
   setValue('high-like-rate', settings.highLikeRate);
-  renderBadgeStyleOptions(BADGE_STYLES.includes(settings.badgeStyle) ? settings.badgeStyle : 'pill-solid');
   setValue('badge-icon-enabled', settings.badgeIconEnabled !== false);
   renderBadgeIconOptions(BADGE_ICON_STYLES.includes(settings.badgeIconStyle) ? settings.badgeIconStyle : 'emoji');
+  renderBadgeStyleOptions(BADGE_STYLES.includes(settings.badgeStyle) ? settings.badgeStyle : 'pill-solid');
   updateKeyState();
   renderTemplatePicker();
   updateProviderFields();
@@ -774,6 +781,7 @@ function onSettingChanged(id, group, immediate) {
   }
   if (id === 'badge-icon-enabled') {
     $('badge-icon-options')?.classList.toggle('is-disabled', !$('badge-icon-enabled').checked);
+    renderBadgeStyleOptions(document.querySelector('input[name="badge-style"]:checked')?.value || 'pill-solid');
   }
   if (id === 'theme-mode') {
     settings.themeMode = $('theme-mode').value;

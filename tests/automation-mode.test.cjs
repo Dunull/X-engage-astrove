@@ -106,7 +106,7 @@ test('badge icon toggle and 10 icon styles as symbol-only radio options', () => 
   const js = read('popup.js');
   assert.match(js, /name="badge-icon-style"/);
   assert.match(js, /emoji: '默认图标'/);
-  assert.match(js, />1\.2万\/h<\/span>/);
+  assert.match(js, /currentBadgeIcon\(\)\}近 1\.2k\/h/);
   assert.doesNotMatch(js, /badge-style-name/);
   const content = read('content.js');
   for (const style of ['emoji','text','arrow','weather','plant','animal','heart','star','signal','moon']) {
