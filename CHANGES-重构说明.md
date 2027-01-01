@@ -1,0 +1,40 @@
+# 重构说明：四功能防卡死调度器 + 设置 UI 简化
+
+基线：main `4121b89`（五项修复）。本次改动未 push，等确认后推 main。
+改动文件：`content.js`、`popup.html`、`popup.css`。无新依赖，原有功能语义与设置含义不变（排除非蓝 V、输入框保存链路等已修复口径保留）。
+
+## 一、四功能逻辑重构（全自动关注 / 一键回关蓝 V / 一键取关非蓝 V / 全自动回复）
+
+### 卡住的共性根因
+1. 单布尔锁（`automationRunning`/`relationRunning`）无看门狗：任一 await 不 settle 或长真人暂停（设置最高 3600 秒）期间所有 tick 直接 return，全卡死且无状态说明。
+2. 固定优先级 relation > follow > reply 且不让行：relation 流程 done/empty/error 等待期仍占位 return，其他功能永远不跑；全自动关注开启时全自动回复永远轮不到。
+3. 流程状态残留：三类 flow 存 sessionStorage 无 `updatedAt` 过期恢复；`saveFollowFlow` 关闭后可写回旧流程。
+4. tick 顶层抛错无兜底，interval 每轮重复抛错静默卡住；error 流程每 15 秒无限重试占位。
+
+### 新调度器设计（content.js）
+- **统一调度器**：relation（回关+取关共用）/ follow（裂变+基础自动关注）/ reply / manual 各有独立状态（idle/running/waiting/blocked/stalled/backoff/done/error、generation、failures、nextAllowedAt、lastStartedAt/lastHeartbeatAt、lastError）；全局页面锁带 owner+generation+deadline，同步获取防 tick 竞态。
+- **心跳看门狗**：`automationHeartbeat(feature)` 仅锁持有者（owner+generation 校验）能续命。watchdog：relation/follow 60 秒、reply 90 秒、manual 5400 秒，均大于单步合法最长等待；长扫描靠心跳点续命（relation 逐页拉取/扫描步进、reply 各阶段、follow 候选处理等）。tick 每轮先做看门狗检查再判锁；超时判定卡住：记日志、generation++ 使旧运行失效、失败退避、释放锁让其他功能继续；旧 promise settle 前该功能不重入（防并发重复点击），settle 时 generation 校验不清新锁。
+- **公平调度不饿死**：relation 终态 done/empty、error 退避、等待期一律让行；本轮 idle/waiting/冷却同 tick fall-through 下一个功能；多功能可运行时 round-robin 轮转。页面占用明示：relation 积极占用列表页时 follow/reply blocked 并在状态行写明被谁占用；reply 详情进行中挡 follow/relation 防导航打断；follow 占用种子/搜索页只挡 reply，不挡有限批次的 relation。
+- **失败退避**：失败 failures++，退避 1/2/4/8/16/32 秒封顶 60 秒，成功清零；状态行显示退避剩余秒数。
+- **陈旧流程恢复**：三类 save*Flow 统一 stamp `updatedAt`；follow seed-page/discover-search 超 10 分钟无进展重置 idle；reply 进行中 phase 超 10 分钟且不在对应详情页时无草稿清理、有草稿转 manual-review（submitting/manual-review 安全暂停不自动清）；relation loading/error 超 10 分钟重置重试并计退避。
+- **关闭立即停止不写回**：关闭功能 bump generation、释放锁、清调度状态；`saveFollowFlow` 加与 relation 同款不写回防护；reply 关闭转 manual-review 的保存语义保留；开启时清退避可立即启动。
+- **长真人暂停不占锁**：暂停 >30 秒改为调度层 pauseUntil 延后下一次自动化并立即返回（日志说明），短暂停保持原 await 语义。
+- **状态可见**：状态面板三行追加调度状态（运行中已 Xs / 被谁占用 / 退避 Xs 后重试 / 已判定卡住自动恢复 / 真人暂停约 Xs）。
+- **手动互斥**：处理当前帖子改用调度锁 owner='manual'，同样有看门狗。
+
+## 二、设置 UI 简化（popup.html / popup.css）
+- **删文字**：field/control-row 的 small 说明 32 处删到 4 处（仅留今日统计标签与 Key 状态），删 eyebrow 英文小标、品牌副标题、field-hint 段落；标题缩短（运行概况→概况等）。全部 103 个 id 原样保留，保存链路不受影响。
+- **提高密度**：header/tabs/面板 padding 缩小，统计卡 2 列→3 列，control-row 更矮，功能状态列表改双列小字密排，字段间距缩小。
+- **柔和现代风**：粉紫+奶油渐变点缀、大圆角（14–16px）、柔和阴影、胶囊 tabs（选中渐变填充）、语言/排除/地区选项改胶囊 chip（选中渐变填充）、开关/按钮胶囊化；深色主题同步适配；字体缩放变量继续生效；宽度保持 410px。
+
+## 三、验证
+- `node --check` content.js / popup.js / background.js 通过。
+- 现有测试 `tests/heat-math.test.cjs` 5/5 通过。
+- 调度器静态断言 93 项 + 行为模拟 23 项全过（锁互斥、心跳续命/错 owner 不续命、看门狗判定、orphan 不重入但其他功能可跑、旧 settle 不清新锁、关闭 bump、退避封顶 1/2/4/8/16/32/60）。
+- popup id 集合改前改后一致（103 个），CSS 大括号平衡，HTML 解析正常。
+
+## 四、风险
+- 未做真机 X 页面验证：占用/让行切换时的导航接管节奏（如 relation 完成同 tick reply 接管跳回主页）需实机观察。
+- 看门狗判定卡住后旧 promise 仍可能在后台完成点击动作（与新运行的其他功能并发），是释放锁恢复的固有取舍；同功能已防重入。
+- Grok 生成无桥接超时，挂死 >90 秒会被判定卡住，reply 等其 settle 前不重入，其他功能可继续。
+- 基础自动关注与 reply 都 idle 时同 tick 双扫描，CPU 开销较旧隔轮交替略高。

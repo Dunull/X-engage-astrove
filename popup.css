@@ -303,3 +303,87 @@ input::placeholder, textarea::placeholder { color: #b5afb9; }
 :root[data-theme="dark"] .logs-panel > div > strong { color: #eeeaf2; }
 :root[data-theme="dark"] .sub-section { border-color: var(--line); }
 :root[data-theme="dark"] .safety-note { color: #c09b7e; }
+
+/* ===== UI 简化：高密度 + 柔和粉紫现代风（覆盖层，id/结构不变） ===== */
+:root{
+  --ink:#3a3340; --muted:#8d8496; --muted-2:#b3a9bc;
+  --paper:#fdf8fb; --card:#fff; --line:#f3e7ef;
+  --accent:#9a6bd8; --accent-soft:#f6eefc; --orange:#e08a5f;
+}
+body{line-height:1.35}
+.app-header{padding:10px 14px 8px;gap:9px;background:linear-gradient(120deg,#fff5f9,#f7f1ff);border-bottom:0}
+.brand-mark{width:32px;height:32px;border-radius:11px;background:linear-gradient(145deg,#f2a7c3,#9a6bd8);box-shadow:0 4px 10px rgba(190,120,190,.28)}
+.brand-copy h1{font-size:var(--xee-font-size-14px,16.8px)}
+.header-status{padding:3px 8px;border-color:#f0e2ef;background:rgba(255,255,255,.75)}
+.tabs{gap:4px;margin:2px 12px 0;padding:4px;border:0;border-radius:99px;background:#f7ecf4}
+.tab{flex:1;padding:5px 4px;border-radius:99px;text-align:center}
+.tab:hover{background:rgba(255,255,255,.7)}
+.tab.is-active{color:#fff;background:linear-gradient(120deg,#e58bb4,#9a6bd8);box-shadow:0 3px 8px rgba(190,120,190,.3)}
+.tab.is-active::after{display:none}
+.tab-panel{padding:10px 12px 8px}
+.section-heading{margin:0 2px 8px}
+.section-heading h2{font-size:var(--xee-font-size-14px,16.8px)}
+.stat-grid{grid-template-columns:repeat(3,1fr);gap:7px;margin:0 0 8px}
+.stat-card{gap:7px;padding:8px 9px;border-radius:14px}
+.stat-icon{width:27px;height:27px;border-radius:9px}
+.stat-icon.violet{color:#9a6bd8;background:#f6eefc}
+.stat-icon.orange{color:#d97b8f;background:#fdeef2}
+.stat-card strong{font-size:var(--xee-font-size-15px,18px)}
+.settings-card,.overview-status-card{margin-top:8px;padding:6px 11px 8px;border-radius:16px;box-shadow:0 2px 8px rgba(190,150,190,.07)}
+.control-row{min-height:40px;gap:8px;border-bottom-color:#f7eef4}
+.automation-card .control-row{min-height:38px}
+.field{gap:3px;margin:0 0 8px}
+.field small:not(#key-state){display:none}
+.settings-card .field{margin-top:6px}
+input[type="text"],input[type="url"],input[type="password"],input[type="number"],textarea,select{
+  min-height:30px;padding:5px 9px;border-color:#efe3ee;border-radius:11px;background:#fffafd}
+input:focus,textarea:focus,select:focus{border-color:#c9a3e8;box-shadow:0 0 0 3px rgba(201,163,232,.18)}
+.field-grid{gap:7px}
+.automation-card{margin-top:8px;padding:6px 11px 8px}
+.automation-card .field{margin:5px 0}
+.card-title{padding:2px 0 0;color:#a06bb8}
+.button{min-height:32px;border-radius:99px}
+.button-primary{background:linear-gradient(120deg,#e58bb4,#9a6bd8);box-shadow:0 3px 9px rgba(190,120,190,.3)}
+.button-primary:hover{background:linear-gradient(120deg,#dd7ca8,#8d5cd0)}
+.button-secondary{border-color:#f0e0ec;color:#7a6a86;background:#fffafd}
+.page-automation-toggle{min-width:64px;min-height:30px}
+.page-automation-toggle[data-state="enabled"]{border-color:transparent;background:linear-gradient(120deg,#e58bb4,#9a6bd8)}
+.page-automation-toggle[data-state="enabled"]:hover{border-color:transparent;background:linear-gradient(120deg,#dd7ca8,#8d5cd0)}
+.switch{width:38px;height:22px}
+.switch span{background:#eadfea}
+.switch span::before{width:16px;height:16px}
+.switch input:checked+span{background:linear-gradient(120deg,#e58bb4,#9a6bd8)}
+.switch input:checked+span::before{transform:translateX(16px)}
+/* 语言/排除/地区选项：胶囊 chip */
+.reply-language-options{gap:6px;margin:2px 0 8px}
+.reply-language-options label{position:relative;padding:4px 11px;border:1px solid #f0e0ec;border-radius:99px;background:#fffafd;color:#7a6a86;cursor:pointer;transition:all .15s ease}
+.reply-language-options label:hover{border-color:#dcbde4}
+.reply-language-options input{position:absolute;opacity:0;width:1px;height:1px}
+.reply-language-options label:has(input:checked){border-color:transparent;color:#fff;background:linear-gradient(120deg,#e58bb4,#9a6bd8);box-shadow:0 2px 7px rgba(190,120,190,.28)}
+.reply-language-options label:has(input:focus-visible){outline:2px solid #c9a3e8;outline-offset:2px}
+.overview-status-list{display:grid;grid-template-columns:1fr 1fr;gap:0 14px;margin-top:2px}
+.overview-status-row{min-height:26px;border-top-color:#f7eef4}
+.shortcut-card{margin-top:8px;padding:8px 10px;border-radius:14px;gap:5px 8px}
+.button-row{margin-top:8px;gap:7px}
+.button-stack{gap:6px;margin-top:7px}
+.logs-panel{border-radius:14px}
+.app-footer{margin-top:9px;padding:8px 14px 5px}
+.pill-tag{border-color:#f0e0ec;color:#a06bb8;background:#fdf2f8}
+:root[data-theme="dark"]{
+  --ink:#f3edf7; --muted:#b3a6bd; --paper:#1d1822; --card:#282031; --line:#3d3149;
+  --accent:#c4a3ec; --accent-soft:#372a4a;
+}
+:root[data-theme="dark"] .app-header{background:linear-gradient(120deg,#2b2033,#241c30)}
+:root[data-theme="dark"] .tabs{background:#2e2438}
+:root[data-theme="dark"] .tab:hover{background:rgba(255,255,255,.06)}
+:root[data-theme="dark"] .settings-card,:root[data-theme="dark"] .overview-status-card,
+:root[data-theme="dark"] .stat-card,:root[data-theme="dark"] .shortcut-card{box-shadow:none}
+:root[data-theme="dark"] .control-row,:root[data-theme="dark"] .overview-status-row{border-color:#3d3149}
+:root[data-theme="dark"] input[type="text"],:root[data-theme="dark"] input[type="url"],
+:root[data-theme="dark"] input[type="password"],:root[data-theme="dark"] input[type="number"],
+:root[data-theme="dark"] textarea,:root[data-theme="dark"] select{border-color:#453656;background:#241c2e}
+:root[data-theme="dark"] .button-secondary{border-color:#453656;background:#2a2136;color:#e6dcf2}
+:root[data-theme="dark"] .reply-language-options label{border-color:#453656;background:#2a2136;color:#cbbcd9}
+:root[data-theme="dark"] .reply-language-options label:has(input:checked){color:#fff}
+:root[data-theme="dark"] .switch span{background:#453656}
+:root[data-theme="dark"] .header-status{border-color:#453656;background:rgba(40,32,49,.8)}

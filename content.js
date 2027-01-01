@@ -106,8 +106,295 @@
   let aiPanel = null;
   let renderQueued = false;
   let fullRenderRequested = false;
-  let automationRunning = false;
-  let preferFullReplyOnNextTick = true;
+  // --- 自动化统一调度器 -----------------------------------------------------
+  // 四个自动化功能（全自动关注 / 一键回关蓝 V / 一键取关非蓝 V / 全自动回复）
+  // 共用一个页面，但各自有独立状态；全局页面锁带 owner + generation + deadline。
+  // 旧实现是单个布尔锁 + 固定优先级：任一 await 不结束就全卡死，终态/等待中的
+  // 高优先级功能还会饿死其他功能。这里改为：心跳看门狗判定卡住并释放锁、
+  // 终态/等待/退避一律让行、多功能可运行时轮转、失败指数退避（上限 60 秒）。
+  // relation 同时代表一键回关与一键取关（共用 relationTick/RELATION_SPECS），
+  // follow 同时代表全自动关注裂变与基础 settings.autoFollow，manual 是手动处理。
+  const AUTOMATION_FEATURE_ORDER = ['relation', 'follow', 'reply'];
+  const AUTOMATION_FEATURE_LABELS = {
+    relation: '一键回关/取关',
+    follow: '全自动关注',
+    reply: '全自动回复',
+    manual: '手动处理',
+  };
+  // 看门狗期限 = 最后心跳 + watchdogMs，必须大于单步合法最长等待：
+  // relation 桥接拉页 30 秒、资料 20 秒、确认弹窗约 8.5 秒，扫描靠心跳续命；
+  // follow 资料/关注者桥接 20 秒、短真人暂停最多 await 30 秒（wait 抖动后约 36 秒）；
+  // reply AI 生成/翻译桥接各 60 秒、等发送确认最长约 50 秒，阶段保存与等待循环有心跳；
+  // manual 打开回复框等待可被用户设到 3600 秒（抖动后约 4320 秒），期限须覆盖它。
+  const AUTOMATION_WATCHDOG_MS = { relation: 60000, follow: 60000, reply: 90000, manual: 5400000 };
+  const AUTOMATION_STALE_FLOW_MS = 10 * 60 * 1000;
+  // 超过 30 秒的真人暂停不再 await 占锁，改为延后下一次自动化运行。
+  const AUTOMATION_LONG_PAUSE_MS = 30000;
+  // 等待剩余超过该值时视为「没有在积极占用页面」，其他功能可以接管页面；
+  // 短等待（如关系操作间隔、列表渲染）仍算占用，避免来回跳转打断流程。
+  const AUTOMATION_OCCUPY_WAIT_MS = 5000;
+
+  function createAutomationFeatureState() {
+    return {
+      // idle / running / waiting / blocked / stalled / backoff / done / error
+      state: 'idle',
+      generation: 0,
+      failures: 0,
+      nextAllowedAt: 0,
+      lastStartedAt: 0,
+      lastHeartbeatAt: 0,
+      lastError: '',
+      blockedBy: '',
+      waitingReason: '',
+      // 当前持有页面锁运行的代际；被看门狗/关闭判定失效但 promise 尚未
+      // settle 的代际记在 orphanedGeneration，该功能在此之前不重入，
+      // 防止旧运行与新运行并发点击同一批按钮。
+      runningGeneration: 0,
+      orphanedGeneration: 0,
+      stalledAt: 0,
+    };
+  }
+
+  const automationScheduler = {
+    // 全局页面锁：{ owner, generation, acquiredAt, deadline } 或 null。
+    lock: null,
+    // 轮转游标：下一次优先考虑 AUTOMATION_FEATURE_ORDER[cursor]。
+    cursor: 0,
+    // 长真人暂停延后到此时刻再跑下一次自动化（不占锁，状态行可见）。
+    pauseUntil: 0,
+    // tick 顶层异常的退避，避免 interval 每轮重复抛错刷屏。
+    tickFailures: 0,
+    tickNextAllowedAt: 0,
+    tickLoopActive: false,
+    lastStatusErrorAt: 0,
+    features: {
+      relation: createAutomationFeatureState(),
+      follow: createAutomationFeatureState(),
+      reply: createAutomationFeatureState(),
+      manual: createAutomationFeatureState(),
+    },
+  };
+
+  function automationFeatureState(feature) {
+    return automationScheduler.features[feature] || null;
+  }
+
+  // 进展点心跳：只有当前锁持有者（owner + generation 都对得上）才能续命，
+  // 被判定卡住/关闭的旧运行之后再调用也不会把新锁的期限推后。
+  function automationHeartbeat(feature) {
+    const state = automationFeatureState(feature);
+    const lock = automationScheduler.lock;
+    if (!state || !lock || lock.owner !== feature
+      || lock.generation !== state.runningGeneration) return;
+    const now = Date.now();
+    state.lastHeartbeatAt = now;
+    lock.deadline = now + (AUTOMATION_WATCHDOG_MS[feature] || 60000);
+  }
+
+  function automationHeartbeatCurrent() {
+    const lock = automationScheduler.lock;
+    if (lock) automationHeartbeat(lock.owner);
+  }
+
+  function automationBackoffMs(failures) {
+    const count = Math.max(1, Number(failures) || 1);
+    return Math.min(60000, 1000 * (2 ** Math.min(6, count - 1)));
+  }
+
+  function noteAutomationFailure(feature, error, stateName = 'backoff') {
+    const state = automationFeatureState(feature);
+    if (!state) return;
+    state.failures += 1;
+    state.lastError = String(error?.message || error || '未知错误').slice(0, 300);
+    state.nextAllowedAt = Date.now() + automationBackoffMs(state.failures);
+    state.state = stateName;
+    state.blockedBy = '';
+  }
+
+  // 同步获取页面锁（检查与占用之间不能有 await，否则两个 tick 会竞态）。
+  // 该功能有尚未 settle 的失效旧运行时拒绝重入。
+  function tryAcquireAutomationLock(feature) {
+    const state = automationFeatureState(feature);
+    if (!state || automationScheduler.lock || state.orphanedGeneration) return 0;
+    const now = Date.now();
+    const generation = ++state.generation;
+    state.runningGeneration = generation;
+    state.state = 'running';
+    state.blockedBy = '';
+    state.waitingReason = '';
+    state.lastStartedAt = now;
+    state.lastHeartbeatAt = now;
+    automationScheduler.lock = {
+      owner: feature,
+      generation,
+      acquiredAt: now,
+      deadline: now + (AUTOMATION_WATCHDOG_MS[feature] || 60000),
+    };
+    return generation;
+  }
+
+  // 释放页面锁：只有 owner + generation 都对得上才清锁，旧 promise 晚到
+  // settle 时不会清掉新运行的锁；同时清掉自己的 orphaned 标记允许重入。
+  function releaseAutomationLock(feature, generation) {
+    const state = automationFeatureState(feature);
+    if (!state || !generation) return;
+    const lock = automationScheduler.lock;
+    if (lock && lock.owner === feature && lock.generation === generation) {
+      automationScheduler.lock = null;
+    }
+    if (state.runningGeneration === generation) state.runningGeneration = 0;
+    if (state.orphanedGeneration === generation) state.orphanedGeneration = 0;
+    if (state.state === 'running' || state.state === 'stalled') state.state = 'idle';
+  }
+
+  // 看门狗：锁持有者超过 deadline 没有心跳就判定卡住——记日志、generation++
+  // 使旧运行失效、计一次失败并退避、释放页面锁让其他功能继续；旧 promise
+  // settle 前该功能不重入（orphanedGeneration）。每个 tick 都先做此检查，
+  // 不能因为锁被占就直接 return 跳过。
+  function checkAutomationWatchdog(now = Date.now()) {
+    const lock = automationScheduler.lock;
+    if (!lock || now <= lock.deadline) return false;
+    const feature = lock.owner;
+    const state = automationFeatureState(feature);
+    automationScheduler.lock = null;
+    if (state) {
+      state.generation += 1;
+      state.orphanedGeneration = lock.generation;
+      state.stalledAt = now;
+      noteAutomationFailure(feature,
+        `超过 ${Math.round((AUTOMATION_WATCHDOG_MS[feature] || 60000) / 1000)} 秒无进展心跳，判定卡住并自动恢复`,
+        'stalled');
+    }
+    bridgeSend('XEE_LOG', {
+      line: `${AUTOMATION_FEATURE_LABELS[feature] || feature}长时间无进展，判定卡住：已释放页面锁并退避，其他功能可继续；该功能等上一轮真正结束后再恢复`,
+    });
+    return true;
+  }
+
+  // 功能关闭：立即 bump generation 使运行中的旧流程失效、释放它持有的锁、
+  // 清调度状态。旧 promise settle 前不重入（防关掉马上重开时并发点击）。
+  function stopAutomationFeature(feature, { clearState = true } = {}) {
+    const state = automationFeatureState(feature);
+    if (!state) return;
+    state.generation += 1;
+    const lock = automationScheduler.lock;
+    if (lock && lock.owner === feature) {
+      state.orphanedGeneration = lock.generation;
+      automationScheduler.lock = null;
+    }
+    state.state = 'idle';
+    state.blockedBy = '';
+    state.waitingReason = '';
+    if (clearState) {
+      state.failures = 0;
+      state.nextAllowedAt = 0;
+      state.lastError = '';
+    }
+  }
+
+  // 功能刚开启：清掉之前的失败退避让它立刻能跑（orphaned 旧运行仍须等其结束）。
+  function resetAutomationFeatureForEnable(feature) {
+    const state = automationFeatureState(feature);
+    if (!state) return;
+    state.failures = 0;
+    state.nextAllowedAt = 0;
+    state.lastError = '';
+    if (!state.orphanedGeneration && state.state !== 'running') state.state = 'idle';
+  }
+
+  // 长真人暂停延后：设置 pauseUntil 后立即返回，不再 await 占锁。
+  function deferAutomationPause(pauseMs, logLine) {
+    const until = Date.now() + Math.max(0, Number(pauseMs) || 0);
+    automationScheduler.pauseUntil = Math.max(automationScheduler.pauseUntil, until);
+    bridgeSend('XEE_LOG', {
+      line: `${logLine}（已改为延后下一次自动化运行约 ${Math.round(pauseMs / 1000)} 秒，不占用调度锁）`,
+    });
+  }
+
+  // 谁在积极占用当前页面（决定其他功能 blocked 还是可以接管）。
+  // 这些判断只读流程状态，终态/错误/长等待一律不算占用、主动让行。
+  // 功能已判定卡住（旧运行未 settle）或在长退避中时不再算占用页面，
+  // 否则看门狗释放了锁，其他功能仍会被占用判断挡住、恢复形同虚设。
+  function automationFeatureYielding(feature, now = Date.now()) {
+    const state = automationFeatureState(feature);
+    if (!state) return true;
+    if (state.orphanedGeneration) return true;
+    return Number(state.nextAllowedAt || 0) - now > AUTOMATION_OCCUPY_WAIT_MS;
+  }
+
+  function relationOccupiesPage(now = Date.now()) {
+    if (automationFeatureYielding('relation', now)) return false;
+    const feature = activeRelationFeature();
+    if (!feature) return false;
+    const flow = readRelationFlow();
+    if (!flow || flow.feature !== feature) return false;
+    if (['done', 'empty', 'error'].includes(String(flow.phase || ''))) return false;
+    if (Number(flow.nextAllowedAt || 0) - now > AUTOMATION_OCCUPY_WAIT_MS) return false;
+    return onRelationListPage(flow);
+  }
+
+  function followOccupiesPage(now = Date.now()) {
+    if (automationFeatureYielding('follow', now)) return false;
+    if (!pageAutomation.autoFollowFull) return false;
+    const flow = readFollowFlow();
+    if (!flow) return false;
+    if (followCooldownRemainingMs() > AUTOMATION_OCCUPY_WAIT_MS) return false;
+    if (Number(flow.nextAllowedAt || 0) - now > AUTOMATION_OCCUPY_WAIT_MS) return false;
+    return (Boolean(seedFollowersPageHandle()) && flow.phase === 'seed-page')
+      || (isFollowUserSearchPage() && flow.phase === 'discover-search');
+  }
+
+  function replyOccupiesPage(now = Date.now()) {
+    if (automationFeatureYielding('reply', now)) return false;
+    const flow = readFullReplyFlow();
+    if (!flow) return false;
+    const phase = String(flow.phase || '');
+    if (phase === 'returning') return !isHomeTimelineRoute();
+    // opening 已决定要打开帖子、submitting 正在发送，任何页面都算占用；
+    // 其余进行中阶段只在对应详情页算占用，离开详情页后由陈旧恢复处理。
+    if (phase === 'opening' || phase === 'submitting') return true;
+    if (!['collecting', 'preparing-reply', 'drafting', 'drafted'].includes(phase)) return false;
+    const statusId = location.pathname.match(/\/status\/(\d+)(?:[/?#]|$)/)?.[1] || '';
+    return Boolean(statusId) && statusId === String(flow.tweetId || '');
+  }
+
+  function automationPageOccupiedBy(feature, now = Date.now()) {
+    if (feature !== 'relation' && relationOccupiesPage(now)) return 'relation';
+    if (feature === 'reply' && followOccupiesPage(now)) return 'follow';
+    if (feature !== 'reply' && replyOccupiesPage(now)) return 'reply';
+    return '';
+  }
+
+  // 状态行追加的调度状态（运行中已 Xs / 被谁占用 / 退避 Xs 后重试 /
+  // 已判定卡住自动恢复），不替换原有步骤文案。
+  function automationSchedulerStatusSuffix(feature) {
+    try {
+      const state = automationFeatureState(feature);
+      if (!state) return '';
+      const now = Date.now();
+      const lock = automationScheduler.lock;
+      if (lock && lock.owner === feature) {
+        return ` · 调度：运行中已 ${Math.max(0, Math.round((now - lock.acquiredAt) / 1000))} 秒`;
+      }
+      if (state.orphanedGeneration) return ' · 调度：已判定卡住自动恢复，等待上一轮结束';
+      if (lock && lock.owner === 'manual') return ' · 调度：被手动处理占用';
+      const retryAt = Math.max(Number(state.nextAllowedAt) || 0,
+        feature === 'relation' ? Number(readRelationFlow()?.nextAllowedAt || 0) : 0);
+      if ((state.state === 'backoff' || state.state === 'error') && retryAt > now) {
+        return ` · 调度：退避 ${Math.ceil((retryAt - now) / 1000)} 秒后重试`;
+      }
+      if (state.state === 'done') return '';
+      const blockedBy = state.blockedBy || automationPageOccupiedBy(feature, now);
+      if (blockedBy) {
+        return ` · 调度：被${AUTOMATION_FEATURE_LABELS[blockedBy] || blockedBy}占用`;
+      }
+      if (automationScheduler.pauseUntil > now) {
+        return ` · 调度：真人暂停约 ${Math.ceil((automationScheduler.pauseUntil - now) / 1000)} 秒`;
+      }
+      if (state.stalledAt && now - state.stalledAt < 60000) return ' · 调度：已判定卡住自动恢复';
+      return '';
+    } catch (_) { return ''; }
+  }
   let fullReplyScanDiagnosticAt = 0;
   let automationTimer = null;
   let leaderboardEl = null;
@@ -204,8 +491,28 @@
     // 新开启时（重新）创建队列。仅在实际切换时处理，避免页面刷新后重复触发。
     if (previous.unfollowNonBlueV && !pageAutomation.unfollowNonBlueV) clearRelationFlow();
     if (previous.followBlueFollowers && !pageAutomation.followBlueFollowers) clearRelationFlow();
+    // 关闭立即停止：bump 该功能 generation 使运行中旧流程失效、释放页面锁、
+    // 清调度状态；旧流程之后 save 也不会写回（saveFollowFlow/saveRelationFlow
+    // 都有防护，reply 的 manual-review 保存语义保留，见下方）。
+    if ((previous.unfollowNonBlueV && !pageAutomation.unfollowNonBlueV)
+      || (previous.followBlueFollowers && !pageAutomation.followBlueFollowers)) {
+      stopAutomationFeature('relation', {
+        clearState: !pageAutomation.unfollowNonBlueV && !pageAutomation.followBlueFollowers,
+      });
+    }
+    if (previous.autoFollowFull && !pageAutomation.autoFollowFull) {
+      stopAutomationFeature('follow');
+      clearFollowFlow();
+    }
+    if (previous.autoReplyFull && !pageAutomation.autoReplyFull) stopAutomationFeature('reply');
     const turningOn = ['autoReplyFull', 'autoFollowFull', 'unfollowNonBlueV', 'followBlueFollowers']
       .filter((feature) => !previous[feature] && pageAutomation[feature]);
+    for (const feature of turningOn) {
+      resetAutomationFeatureForEnable(
+        feature === 'autoReplyFull' ? 'reply'
+          : feature === 'autoFollowFull' ? 'follow' : 'relation',
+      );
+    }
     for (const feature of ['autoReplyFull', 'autoFollowFull', 'unfollowNonBlueV', 'followBlueFollowers']) {
       if (previous[feature] && !pageAutomation[feature]) pendingAutomationEnable.delete(feature);
     }
@@ -2769,6 +3076,7 @@
   }
 
   async function generateCandidates(article, template, requestedCount = settings.aiReplyCount, { postTextOverride = '' } = {}) {
+    automationHeartbeatCurrent();
     if (isOwnPost(article)) throw new Error('已跳过自己的帖子，不生成回复');
     const postText = String(postTextOverride || getPostText(article)).trim();
     if (!postText) throw new Error('没有读取到帖子正文');
@@ -2944,6 +3252,15 @@
       && followAutomationStatusNotice && Date.now() < followAutomationStatusNoticeUntil) {
       return followAutomationStatusNotice;
     }
+    if (relationOccupiesPage()) {
+      setAutomationStep('follow', 1);
+      const relationLabel = RELATION_SPECS[activeRelationFeature()]?.label || '一键回关/取关';
+      return `全自动关注被${relationLabel}流程占用当前标签页，暂时等待`;
+    }
+    if (replyOccupiesPage()) {
+      setAutomationStep('follow', 1);
+      return '全自动回复正在处理当前帖子，全自动关注暂时等待';
+    }
     const cooldown = followCooldownRemainingMs();
     if (cooldown > 0) {
       setAutomationStep('follow', 6);
@@ -3002,12 +3319,12 @@
       return phaseText[phase][0];
     }
     const runProgress = `本次已回复 ${fullReplyRunCount()}/${fullReplyPerRunLimitValue()}`;
-    if (activeRelationFeature()) {
+    if (relationOccupiesPage()) {
       setAutomationStep('reply', 1);
       const relationLabel = RELATION_SPECS[activeRelationFeature()]?.label || '一键回关/取关';
       return `回复扫描被${relationLabel}流程占用当前标签页，暂时等待（不是没有符合语言的帖子）`;
     }
-    if (pageAutomation.autoFollowFull) {
+    if (followOccupiesPage()) {
       setAutomationStep('reply', 1);
       return '全自动关注正在使用当前标签页，回复扫描暂时等待';
     }
@@ -3018,6 +3335,18 @@
   }
 
   function updateAutomationStatus() {
+    try {
+      updateAutomationStatusInternal();
+    } catch (error) {
+      const now = Date.now();
+      if (now - automationScheduler.lastStatusErrorAt > 60000) {
+        automationScheduler.lastStatusErrorAt = now;
+        bridgeSend('XEE_LOG', { line: `自动化状态显示异常（调度继续）：${error.message || String(error)}` });
+      }
+    }
+  }
+
+  function updateAutomationStatusInternal() {
     if (!document.body) return;
     const replyFlow = readFullReplyFlow();
     const relationFlowState = readRelationFlow();
@@ -3049,14 +3378,14 @@
       followRow.dataset.state = cooldown ? 'paused' : 'active';
       const detail = followAutomationStatusText();
       followRow.querySelector('.xee-automation-status__step').textContent = automationStepLabel('follow');
-      followRow.querySelector('.xee-automation-status__detail').textContent = detail;
+      followRow.querySelector('.xee-automation-status__detail').textContent = detail + automationSchedulerStatusSuffix('follow');
     }
     if (showReply) {
       const paused = replyFlow?.phase === 'manual-review';
       replyRow.dataset.state = paused ? 'paused' : 'active';
       const detail = fullReplyAutomationStatus(replyFlow);
       replyRow.querySelector('.xee-automation-status__step').textContent = automationStepLabel('reply');
-      replyRow.querySelector('.xee-automation-status__detail').textContent = detail;
+      replyRow.querySelector('.xee-automation-status__detail').textContent = detail + automationSchedulerStatusSuffix('reply');
     }
     if (showRelation) {
       const phase = String(relationFlowState?.phase || '');
@@ -3067,7 +3396,7 @@
       relationRow.querySelector('strong').textContent = spec?.label || '一键取关';
       const detail = relationAutomationStatusText(relationFlowState);
       relationRow.querySelector('.xee-automation-status__step').textContent = automationStepLabel('relation');
-      relationRow.querySelector('.xee-automation-status__detail').textContent = detail;
+      relationRow.querySelector('.xee-automation-status__detail').textContent = detail + automationSchedulerStatusSuffix('relation');
     }
   }
 
@@ -4027,7 +4356,15 @@
       bridgeSend('XEE_LOG', { line: `随机真人节奏：完成 ${completedActions} 次操作后，将在返回主页后暂停 ${Math.round(pauseMs / 1000)} 秒` });
       return;
     }
-    if (pauseMs > 0) await wait(pauseMs);
+    if (pauseMs > AUTOMATION_LONG_PAUSE_MS) {
+      deferAutomationPause(pauseMs,
+        `随机真人节奏：完成 ${completedActions} 次操作后暂停 ${Math.round(pauseMs / 1000)} 秒`);
+      return;
+    }
+    if (pauseMs > 0) {
+      automationHeartbeatCurrent();
+      await wait(pauseMs);
+    }
     bridgeSend('XEE_LOG', { line: `随机真人节奏：完成 ${completedActions} 次操作后暂停 ${Math.round(pauseMs / 1000)} 秒` });
   }
 
@@ -4051,7 +4388,15 @@
     if (!location.pathname.match(/\/status\/\d+/)) {
       window.scrollBy({ top: distance, behavior: 'smooth' });
     }
-    if (pauseMs > 0) await wait(pauseMs);
+    if (pauseMs > AUTOMATION_LONG_PAUSE_MS) {
+      deferAutomationPause(pauseMs,
+        `随机真人浏览：空闲间隔到达，滚动 ${distance}px 并暂停 ${Math.round(pauseMs / 1000)} 秒`);
+      return true;
+    }
+    if (pauseMs > 0) {
+      automationHeartbeatCurrent();
+      await wait(pauseMs);
+    }
     bridgeSend('XEE_LOG', { line: `随机真人浏览：空闲间隔到达，滚动 ${distance}px 并暂停 ${Math.round(pauseMs / 1000)} 秒` });
     return true;
   }
@@ -4456,7 +4801,9 @@
   }
 
   function saveFullReplyFlow(flow) {
+    if (flow && typeof flow === 'object') flow.updatedAt = Date.now();
     try { sessionStorage.setItem(FULL_REPLY_FLOW_STORAGE_KEY, JSON.stringify(flow)); } catch (_) {}
+    automationHeartbeat('reply');
     updateAutomationStatus();
   }
 
@@ -4654,6 +5001,7 @@
     let stablePasses = 0;
     let comments = [];
     while (Date.now() < end) {
+      automationHeartbeatCurrent();
       comments = collectRelevantComments(article, tweetId);
       const signature = comments.join('\n');
       if (comments.length > 0 && signature === previousSignature) stablePasses += 1;
@@ -4805,6 +5153,7 @@
       && (reply.createdAt > 0 ? reply.createdAt >= submittedAt - 5000 : true)
     ));
     while (Date.now() < end) {
+      automationHeartbeatCurrent();
       // 1. Strongest signal: X accepted the reply and returned a new
       //    CreateTweet payload authored by us, in this thread, matching text.
       const networkId = createdReplyMatches(tweetId, replyText, knownIds, submittedAt);
@@ -4866,13 +5215,18 @@
     window.scrollTo(0, Number.isFinite(y) ? Math.max(0, y) : 0);
     await new Promise((resolve) => setTimeout(resolve, 250));
     clearFullReplyFlow();
-    if (pageAutomation.autoReplyFull && postReturnPauseMs > 0) {
+    if (pageAutomation.autoReplyFull && postReturnPauseMs > AUTOMATION_LONG_PAUSE_MS) {
+      deferAutomationPause(postReturnPauseMs,
+        `随机真人节奏：返回主页后暂停 ${Math.round(postReturnPauseMs / 1000)} 秒`);
+    } else if (pageAutomation.autoReplyFull && postReturnPauseMs > 0) {
+      automationHeartbeat('reply');
       await new Promise((resolve) => setTimeout(resolve, postReturnPauseMs));
     }
     return true;
   }
 
   async function processFullReplyDetail(flow) {
+    automationHeartbeat('reply');
     const tweetId = String(flow?.tweetId || '');
     if (!/^\d{1,30}$/.test(tweetId)) {
       clearFullReplyFlow();
@@ -5016,12 +5370,16 @@
         saveFullReplyFlow(flow);
         await waitFullAutoStep('生成回复');
         const context = fullReplyPromptContext(article, comments, { requireComments: false });
+        automationHeartbeat('reply');
         const candidates = await generateCandidates(article, selectedTemplate(), 1, { postTextOverride: context });
+        automationHeartbeat('reply');
         replyText = String(candidates?.[0] || '').trim();
         if (!replyText) throw new Error('AI 没有返回可用的回复内容');
         if (!containsChineseText(replyText)) {
           try {
+            automationHeartbeat('reply');
             flow.generatedReplyTranslation = await translateReplyToChinese(replyText);
+            automationHeartbeat('reply');
             if (flow.generatedReplyTranslation) showAutomaticReplyTranslation(flow.generatedReplyTranslation);
           } catch (translationError) {
             flow.generatedReplyTranslation = '';
@@ -5171,6 +5529,7 @@
   let replyLimitNoticeAt = 0;
 
   async function processFullAutoReply() {
+    automationHeartbeat('reply');
     const flow = readFullReplyFlow();
     if (flow?.phase === 'returning') {
       if (isHomeTimelineRoute()) return finishFullReplyReturn(flow);
@@ -5187,9 +5546,10 @@
       const notice = `已到每日自动回复上限 ${replyLimitOnHome}，全自动回复已暂停`;
       setAutomationStep('reply', 1);
       setAutomationStatusNotice('reply', notice, 8000);
-      showToast(notice, 'info');
+      // 调度让行后本分支可能被高频 tick 反复调用，toast 与日志一起限频。
       if (Date.now() - replyLimitNoticeAt > 60000) {
         replyLimitNoticeAt = Date.now();
+        showToast(notice, 'info');
         bridgeSend('XEE_LOG', { line: `已到每日自动回复上限 ${replyLimitOnHome}，全自动回复暂停` });
       }
       return false;
@@ -5253,6 +5613,7 @@
       bridgeSend('XEE_LOG', { line: `全自动回复跳过帖子 ${tweetId}：${reason}` });
     };
     for (const article of topLevelArticles()) {
+      automationHeartbeat('reply');
       if (!isVisible(article)) continue;
       visibleArticles += 1;
       const tweetId = getTweetId(article);
@@ -5497,7 +5858,16 @@
   }
 
   function saveFollowFlow(flow) {
+    // 功能已关闭时不再写回存储：运行中的旧流程在退出前可能还会 save，
+    // 若写回，重新开启时会恢复陈旧的 seed-page/discover-search 流程。
+    if (!pageAutomation.autoFollowFull) {
+      try { sessionStorage.removeItem(FOLLOW_FLOW_STORAGE_KEY); } catch (_) {}
+      updateAutomationStatus();
+      return;
+    }
+    if (flow && typeof flow === 'object') flow.updatedAt = Date.now();
     try { sessionStorage.setItem(FOLLOW_FLOW_STORAGE_KEY, JSON.stringify(flow)); } catch (_) {}
+    automationHeartbeat('follow');
     updateAutomationStatus();
   }
 
@@ -5836,6 +6206,7 @@
   }
 
   async function clickFollowButton(result, { fullAutomation = false } = {}) {
+    automationHeartbeat('follow');
     const handle = String(result?.handle || '');
     const notConfirmed = { confirmed: false, clicked: false };
     if (!handle || (await syncFollowCooldownStatus()) > 0) return notConfirmed;
@@ -5990,6 +6361,7 @@
   // 全自动关注优先从合格蓝 V 种子及其关注者裂变；种子耗尽时转为随机多关键词搜索，
   // 按所选地区寻找新用户，并循环轮换关键词，不会反复回到自己的关注者列表。
   async function processFissionFollowFlow(flow) {
+    automationHeartbeat('follow');
     if (!pageAutomation.autoFollowFull) return;
     if (followCooldownRemainingMs() > 0) return;
     if (Date.now() < Number(flow.nextAllowedAt || 0)) return;
@@ -6124,6 +6496,7 @@
   }
 
   async function processFollowCandidate(flow, candidate) {
+    automationHeartbeat('follow');
     const handle = validHandle(candidate?.handle);
     if (!handle) return false;
     if (ownHandleSet().has(handle) || followWasProcessed(flow, handle)) return false;
@@ -6258,6 +6631,7 @@
   }
 
   async function processFollowDiscoverySearch(flow) {
+    automationHeartbeat('follow');
     if (!pageAutomation.autoFollowFull || !isFollowUserSearchPage()) return false;
     const elapsed = Date.now() - Number(flow.searchStartedAt || Date.now());
     const { candidates, cardCount } = followPageCandidates(flow);
@@ -6300,6 +6674,7 @@
   }
 
   async function maybeStartFissionFlow(flow) {
+    automationHeartbeat('follow');
     if (!pageAutomation.autoFollowFull) return false;
     if (followCooldownRemainingMs() > 0) return false;
     if (Date.now() < Number(flow.nextAllowedAt || 0)) return false;
@@ -6399,7 +6774,6 @@
     return Math.max(1, Math.min(5000, limit));
   }
   let relationFlow = null;
-  let relationRunning = false;
 
   function isBlueVCandidate(profile) {
     return Boolean(profile?.verified) && !/organization|government/i.test(String(profile?.verifiedType || ''));
@@ -6464,11 +6838,13 @@
       updateAutomationStatus();
       return;
     }
+    if (flow && typeof flow === 'object') flow.updatedAt = Date.now();
     relationFlow = flow;
     try {
       if (flow) sessionStorage.setItem(RELATION_FLOW_KEY, JSON.stringify(flow));
       else sessionStorage.removeItem(RELATION_FLOW_KEY);
     } catch (_) {}
+    automationHeartbeat('relation');
     updateAutomationStatus();
   }
 
@@ -6876,6 +7252,7 @@
   async function revealRelationCard(flow, { maxSteps = 200, maxMs = 120000, maxBackSteps = 60 } = {}) {
     const spec = RELATION_SPECS[flow?.feature];
     if (!spec) return null;
+    automationHeartbeat('relation');
     const initial = findRelationQueueMatch(flow);
     if (initial) return initial;
     if (flow.listExhausted) return null;
@@ -6889,6 +7266,7 @@
     const pollMatch = async (ms) => {
       const end = Date.now() + ms;
       while (Date.now() < end) {
+        automationHeartbeat('relation');
         await relationDelay(180);
         if (!relationFeatureActive(flow.feature)) return { cancelled: true };
         const found = findRelationQueueMatch(flow);
@@ -6914,6 +7292,7 @@
     const scanDown = async (startCount = 5) => {
       let bottomChecks = 0;
       for (let step = 0; step < maxSteps && Date.now() < deadline; step += 1) {
+        automationHeartbeat('relation');
         if (!relationFeatureActive(flow.feature)) return { cancelled: true };
         const beforeHeight = readHeight();
         const result = await scrollStep(1);
@@ -6951,6 +7330,7 @@
     let sweepY = readY();
     const sweepDeadline = Date.now() + maxMs;
     for (let step = 0; step < maxBackSteps * 2 && Date.now() < sweepDeadline; step += 1) {
+      automationHeartbeat('relation');
       if (!relationFeatureActive(flow.feature)) return null;
       const result = await scrollStep(-1);
       if (result?.cancelled) return null;
@@ -6987,6 +7367,7 @@
   }
 
   async function processRelationTarget(flow, item, presetCard = null) {
+    automationHeartbeat('relation');
     const spec = RELATION_SPECS[flow.feature];
     const handle = validHandle(item?.handle);
     if (!handle) return { ok: false, skipped: true, reason: 'invalid' };
@@ -7123,11 +7504,13 @@
     };
     // 逐页拉取，凑够本次上限就停，避免只取前 1 页导致大量非蓝 V 被漏掉。
     while (pages < RELATION_MAX_FETCH_PAGES && queue.length < limit) {
+      automationHeartbeat('relation');
       setRelationAutomationStatusNotice(
         `${spec.label}：正在扫描账号列表第 ${pages + 1} 页，已扫描 ${scanned} 个、筛选出 ${queue.length}/${limit} 个…`,
         15000,
       );
       const page = await fetchRelationPage(spec.fetchKind || (spec.listPath === 'following' ? 'following' : 'followers'), ownHandle, cursor);
+      automationHeartbeat('relation');
       if (!page) {
         if (pages) {
           bridgeSend('XEE_LOG', { line: `${spec.label}：第 ${pages + 1} 页获取失败，先处理已筛选出的 ${queue.length} 个账号` });
@@ -7216,8 +7599,10 @@
     bridgeSend('XEE_LOG', { line: `${spec.label}已完成，共${spec.verb} ${Number(flow.processedCount) || 0} 个账号${failedNote}${limitNote}` });
   }
 
+  // 由统一调度器持有页面锁时调用；终态/等待的让行判断在调度层完成，
+  // 这里的早返回只是防御。失败向上抛，由调度层计失败并指数退避。
   async function relationTick() {
-    if (relationRunning) return;
+    automationHeartbeat('relation');
     const feature = activeRelationFeature();
     if (!feature) {
       if (readRelationFlow()) clearRelationFlow();
@@ -7236,7 +7621,6 @@
     }
     if (Date.now() < Number(flow.nextAllowedAt || 0)) return;
     if (flow.phase === 'empty' || flow.phase === 'done') return;
-    relationRunning = true;
     try {
       // 必须位于自己的关注/粉丝列表页才能点击官方按钮；否则先导航过去。
       // 先跳转再拉取队列，避免 FxTwitter 接口耗时导致看起来「根本不跳转」。
@@ -7382,11 +7766,9 @@
         : (outcome.reason === 'pending' ? 2200 : 2600));
       saveRelationFlow(flow);
     } catch (error) {
-      bridgeSend('XEE_LOG', { line: `一键操作失败：${error.message || String(error)}` });
       const current = readRelationFlow();
       if (current) { current.lastError = error.message || String(error); current.nextAllowedAt = Date.now() + 3000; saveRelationFlow(current); }
-    } finally {
-      relationRunning = false;
+      throw error;
     }
   }
 
@@ -7401,6 +7783,12 @@
       return followAutomationStatusNotice;
     }
     const spec = RELATION_SPECS[flow.feature] || RELATION_SPECS.unfollowNonBlueV;
+    if (!['done', 'empty', 'error'].includes(String(flow.phase || ''))) {
+      if (replyOccupiesPage()) {
+        setAutomationStep('relation', 1);
+        return `${spec.label}被全自动回复流程占用当前标签页，暂时等待`;
+      }
+    }
     const remaining = Array.isArray(flow.queue) ? flow.queue.length : 0;
     const processed = Number(flow.processedCount) || 0;
     const progress = `已处理 ${processed} · 剩余 ${remaining}`;
@@ -7435,6 +7823,7 @@
     if ((await syncFollowCooldownStatus()) > 0 || pageAutomation.autoFollowFull) return false;
     const ownHandles = ownHandleSet();
     for (const result of collectVisibleFollowCards()) {
+      automationHeartbeat('follow');
       if (pageAutomation.autoFollowFull) return false;
       if (!result.handle || ownHandles.has(result.handle)) continue;
       const key = result.handle;
@@ -7501,59 +7890,304 @@
     return false;
   }
 
-  async function automationTick() {
-    updateAutomationStatus();
-    if (automationRunning || !document.body) return;
-    // 功能刚开启、正在等新设置同步时不抢跑，避免用旧设置建队列/扫帖。
-    if (pendingAutomationEnable.size) return;
+  // --- 自动化调度入口 -------------------------------------------------------
+  // automationTick 是 interval 持续触发的调度入口：先做看门狗检查（锁被占
+  // 也不能跳过），再按轮转顺序挑可运行功能。终态 done/empty、error 退避期、
+  // nextAllowedAt 等待期、冷却/上限等待一律让行其他功能；本轮没实际干活
+  // （idle/waiting）的功能同 tick fall-through 到下一个，不再饿死后面的功能。
 
-    if (activeRelationFeature()) {
-      automationRunning = true;
-      try { await relationTick(); }
-      catch (error) { bridgeSend('XEE_LOG', { line: `一键操作失败：${error.message || String(error)}` }); }
-      finally { automationRunning = false; }
-      return;
-    }
-    if (readRelationFlow()) clearRelationFlow();
+  function fullReplyShouldProcess() {
+    const flow = readFullReplyFlow();
+    return pageAutomation.autoReplyFull
+      || flow?.phase === 'returning'
+      || flow?.phase === 'submitting'
+      || (flow?.phase === 'manual-review' && isHomeTimelineRoute());
+  }
 
-    const fullReplyFlow = readFullReplyFlow();
-    const shouldProcessFullReply = pageAutomation.autoReplyFull
-      || fullReplyFlow?.phase === 'returning'
-      || fullReplyFlow?.phase === 'submitting'
-      || (fullReplyFlow?.phase === 'manual-review' && isHomeTimelineRoute());
-    const activeFollow = pageAutomation.autoFollowFull || settings.autoFollow;
-    let runFollowThisTick = activeFollow;
-    // The basic auto-follow mode only acts on the visible timeline and can safely
-    // share it with reply discovery. Full fission/list automation navigates away,
-    // so keep it exclusive and report that pause instead of claiming to scan.
-    if (settings.autoFollow && !pageAutomation.autoFollowFull && shouldProcessFullReply) {
-      runFollowThisTick = !preferFullReplyOnNextTick;
-      preferFullReplyOnNextTick = !preferFullReplyOnNextTick;
+  function automationFeatureEnabled(feature) {
+    if (feature === 'relation') return Boolean(activeRelationFeature());
+    if (feature === 'follow') return Boolean(pageAutomation.autoFollowFull || settings.autoFollow);
+    if (feature === 'reply') return fullReplyShouldProcess();
+    return false;
+  }
+
+  // 判断某功能此刻能否运行，并把结果写回其调度状态（供状态行显示）。
+  // 返回 { eligible, state, blockedBy, reason }。
+  function automationEligibility(feature, now = Date.now()) {
+    const state = automationFeatureState(feature);
+    const settle = (eligible, stateName, extra = {}) => {
+      if (state && state.state !== 'running') {
+        state.state = stateName;
+        state.blockedBy = extra.blockedBy || '';
+        state.waitingReason = extra.reason || '';
+      }
+      return { eligible, state: stateName, ...extra };
+    };
+    if (!state) return { eligible: false, state: 'idle' };
+    if (state.orphanedGeneration) {
+      return settle(false, 'stalled', { reason: '上一轮判定卡住，等待其真正结束' });
     }
-    if (runFollowThisTick) {
-      automationRunning = true;
-      try {
-        if (pageAutomation.autoFollowFull) {
-          const flow = normalizeFollowFlow(readFollowFlow());
-          if (!shouldSkipFollowHumanPause() && await maybeHumanIdleBreak()) return;
-          if (seedFollowersPageHandle() || (isFollowUserSearchPage() && flow.phase === 'discover-search')) {
-            await processFissionFollowFlow(flow);
-          } else await maybeStartFissionFlow(flow);
-          return;
+    if (!automationFeatureEnabled(feature)) return settle(false, 'idle', { reason: '未开启' });
+    if (now < automationScheduler.pauseUntil) {
+      return settle(false, 'waiting', { reason: '真人暂停中' });
+    }
+    if (now < Number(state.nextAllowedAt || 0)) {
+      return settle(false, state.failures ? 'backoff' : 'waiting', { reason: '退避中' });
+    }
+    const blockedBy = automationPageOccupiedBy(feature, now);
+    if (blockedBy) return settle(false, 'blocked', { blockedBy });
+
+    if (feature === 'relation') {
+      const flow = readRelationFlow();
+      if (flow && flow.feature === activeRelationFeature()) {
+        // 终态让行：done/empty 不再占用调度，其他功能继续跑。
+        if (flow.phase === 'done' || flow.phase === 'empty') {
+          return settle(false, 'done', { reason: '已完成' });
         }
-        if (settings.autoFollow) await processVisibleFollowMatches();
-        return;
-      } catch (error) {
-        bridgeSend('XEE_LOG', { line: `自动关注失败：${error.message || String(error)}` });
-      } finally { automationRunning = false; }
+        if (Number(flow.nextAllowedAt || 0) > now) {
+          return settle(false, flow.phase === 'error' ? 'error' : 'waiting', {
+            reason: flow.phase === 'error' ? '出错退避中' : '等待下一次操作',
+          });
+        }
+      }
+    } else if (feature === 'follow') {
+      if (followCooldownRemainingMs() > 0) {
+        return settle(false, 'waiting', { reason: '关注冷却中' });
+      }
+      if (pageAutomation.autoFollowFull) {
+        const flow = readFollowFlow();
+        if (flow && Number(flow.nextAllowedAt || 0) > now) {
+          return settle(false, 'waiting', { reason: '等待下一次裂变' });
+        }
+      } else if (now < nextVisibleFollowAt) {
+        return settle(false, 'waiting', { reason: '关注间隔中' });
+      }
+    } else if (feature === 'reply') {
+      const flow = readFullReplyFlow();
+      if (flow?.phase === 'manual-review' && !isHomeTimelineRoute()) {
+        return settle(false, 'waiting', { reason: '等待手动检查' });
+      }
+      // 回复框已打开/达到上限等等待在 processFullAutoReply 内快速返回 false，
+      // 调度层据此同 tick 让行 follow，这里不预先拦截（上限需要它做收尾）。
     }
-    if (!pageAutomation.autoFollowFull && readFollowFlow()) clearFollowFlow();
+    return settle(true, 'idle');
+  }
 
-    if (!shouldProcessFullReply) return;
-    automationRunning = true;
-    try { await processFullAutoReply(); }
-    catch (error) { bridgeSend('XEE_LOG', { line: `全自动回复失败：${error.message || String(error)}` }); }
-    finally { automationRunning = false; }
+  function automationFlowStaleRef(flow, keys) {
+    let ref = 0;
+    for (const key of keys) ref = Math.max(ref, Number(flow?.[key]) || 0);
+    return ref;
+  }
+
+  // 陈旧流程恢复：sessionStorage 里的 phase 可能跨页面/跨开关残留，
+  // 超过 10 分钟无进展（updatedAt 不再刷新）就按各功能的安全语义重置，
+  // 避免永久卡在 seed-page/discover-search/collecting 等旧阶段。
+  // 正在运行/有未 settle 旧运行的功能不碰，交给看门狗处理。
+  function recoverStaleAutomationFlows(now = Date.now()) {
+    const busy = (feature) => {
+      const state = automationFeatureState(feature);
+      return Boolean(state?.runningGeneration || state?.orphanedGeneration);
+    };
+
+    if (pageAutomation.autoFollowFull && !busy('follow')) {
+      const flow = readFollowFlow();
+      if (flow && ['seed-page', 'discover-search'].includes(String(flow.phase || ''))) {
+        const ref = automationFlowStaleRef(flow, ['updatedAt', 'phaseStartedAt', 'searchStartedAt']);
+        if (ref && now - ref > AUTOMATION_STALE_FLOW_MS) {
+          flow.phase = 'idle';
+          flow.phaseHandle = '';
+          flow.phaseStartedAt = 0;
+          flow.seedEnteredAt = 0;
+          flow.searchStartedAt = 0;
+          flow.nextAllowedAt = 0;
+          saveFollowFlow(flow);
+          bridgeSend('XEE_LOG', { line: '全自动关注流程超过 10 分钟无进展，已重置为待机并重新裂变' });
+        }
+      }
+    }
+
+    if (!busy('reply')) {
+      const flow = readFullReplyFlow();
+      const phase = String(flow?.phase || '');
+      // submitting/manual-review 保持安全暂停，绝不自动清理。
+      if (flow && ['opening', 'collecting', 'preparing-reply', 'drafting', 'drafted'].includes(phase)) {
+        const statusId = location.pathname.match(/\/status\/(\d+)(?:[/?#]|$)/)?.[1] || '';
+        const onDetailPage = Boolean(statusId) && statusId === String(flow.tweetId || '');
+        const ref = automationFlowStaleRef(flow, ['updatedAt', 'createdAt']);
+        if (!onDetailPage && ref && now - ref > AUTOMATION_STALE_FLOW_MS) {
+          if (phase === 'drafting' || phase === 'drafted' || flow.generatedReplyText) {
+            // 可能已有草稿留在某处：转人工检查，不自动丢弃也不自动发送。
+            flow.phase = 'manual-review';
+            flow.lastError = '回复流程超过 10 分钟无进展，已暂停请手动检查';
+            saveFullReplyFlow(flow);
+            bridgeSend('XEE_LOG', { line: '全自动回复流程超过 10 分钟无进展且不在帖子页，已转为手动检查' });
+          } else {
+            if (flow.tweetId) rememberFullReplyVisited(flow.tweetId);
+            clearFullReplyFlow();
+            bridgeSend('XEE_LOG', { line: '全自动回复流程超过 10 分钟无进展且不在帖子页，已清理并继续扫描' });
+          }
+        }
+      }
+    }
+
+    if (!busy('relation')) {
+      const flow = readRelationFlow();
+      if (flow && relationFeatureActive(flow.feature)
+        && ['loading', 'error'].includes(String(flow.phase || ''))) {
+        const ref = automationFlowStaleRef(flow, ['updatedAt', 'createdAt']);
+        if (ref && now - ref > AUTOMATION_STALE_FLOW_MS) {
+          flow.phase = 'loading';
+          flow.nextAllowedAt = 0;
+          flow.lastError = '';
+          saveRelationFlow(flow);
+          // 重置重试但计入失败退避，避免 error 流程每轮无限重试占位。
+          noteAutomationFailure('relation',
+            new Error('关系列表流程超过 10 分钟无进展，已重置重试'), 'backoff');
+          bridgeSend('XEE_LOG', { line: '一键回关/取关流程超过 10 分钟无进展，已重置为重新获取列表并退避重试' });
+        }
+      }
+    }
+  }
+
+  // 各功能一轮工作的返回值约定：{ worked, state, error? }。
+  // worked=false 表示本轮 idle/waiting，调度层同 tick 让行下一个功能。
+  async function runRelationAutomation() {
+    await relationTick();
+    const flow = readRelationFlow();
+    if (flow && (flow.phase === 'done' || flow.phase === 'empty')) {
+      return { worked: true, state: 'done' };
+    }
+    if (flow?.phase === 'error') {
+      return { worked: false, state: 'error', error: flow.lastError || '获取账号列表失败' };
+    }
+    return {
+      worked: true,
+      state: flow && Number(flow.nextAllowedAt || 0) > Date.now() ? 'waiting' : 'idle',
+    };
+  }
+
+  async function runFollowAutomation() {
+    if (pageAutomation.autoFollowFull) {
+      const flow = normalizeFollowFlow(readFollowFlow());
+      if (!shouldSkipFollowHumanPause() && await maybeHumanIdleBreak()) {
+        return { worked: false, state: 'waiting' };
+      }
+      if (seedFollowersPageHandle()
+        || (isFollowUserSearchPage() && flow.phase === 'discover-search')) {
+        await processFissionFollowFlow(flow);
+        return { worked: true, state: 'idle' };
+      }
+      const started = await maybeStartFissionFlow(flow);
+      return { worked: Boolean(started), state: started ? 'idle' : 'waiting' };
+    }
+    if (settings.autoFollow) {
+      const worked = await processVisibleFollowMatches();
+      return { worked: Boolean(worked), state: worked ? 'idle' : 'waiting' };
+    }
+    return { worked: false, state: 'idle' };
+  }
+
+  async function runReplyAutomation() {
+    const worked = await processFullAutoReply();
+    return { worked: Boolean(worked), state: worked ? 'idle' : 'waiting' };
+  }
+
+  const AUTOMATION_RUNNERS = {
+    relation: { run: runRelationAutomation, failLabel: '一键操作失败' },
+    follow: { run: runFollowAutomation, failLabel: '自动关注失败' },
+    reply: { run: runReplyAutomation, failLabel: '全自动回复失败' },
+  };
+
+  // 在页面锁保护下跑一轮某功能。失败（抛错或返回 error）计 failures 并
+  // 指数退避（上限 60 秒），成功清零。运行期间被看门狗/关闭判定失效的
+  // 旧运行 settle 时不改调度状态、不清新锁。
+  async function runAutomationFeature(feature) {
+    const state = automationFeatureState(feature);
+    const generation = tryAcquireAutomationLock(feature);
+    if (!generation) return { ran: false, worked: false, state: state?.state || 'idle' };
+    const stillCurrent = () => state.runningGeneration === generation
+      && !state.orphanedGeneration;
+    try {
+      const result = await AUTOMATION_RUNNERS[feature].run();
+      if (!stillCurrent()) return { ran: true, worked: false, state: 'stalled', orphaned: true };
+      if (result?.error) {
+        noteAutomationFailure(feature, result.error, result.state || 'error');
+        bridgeSend('XEE_LOG', {
+          line: `${AUTOMATION_RUNNERS[feature].failLabel}：${state.lastError}（退避 ${Math.ceil((state.nextAllowedAt - Date.now()) / 1000)} 秒后重试）`,
+        });
+        return { ran: true, worked: false, state: state.state, error: result.error };
+      }
+      state.failures = 0;
+      state.lastError = '';
+      state.nextAllowedAt = 0;
+      state.state = result?.state || (result?.worked ? 'idle' : 'waiting');
+      return { ran: true, worked: Boolean(result?.worked), state: state.state };
+    } catch (error) {
+      if (!stillCurrent()) return { ran: true, worked: false, state: 'stalled', orphaned: true };
+      noteAutomationFailure(feature, error, 'backoff');
+      bridgeSend('XEE_LOG', {
+        line: `${AUTOMATION_RUNNERS[feature].failLabel}：${state.lastError}（退避 ${Math.ceil((state.nextAllowedAt - Date.now()) / 1000)} 秒后重试）`,
+      });
+      return { ran: true, worked: false, state: state.state, error };
+    } finally {
+      releaseAutomationLock(feature, generation);
+    }
+  }
+
+  // updateAutomationStatus 本身已兜底，这里保留语义明确的别名供调度入口使用。
+  function safeUpdateAutomationStatus() {
+    updateAutomationStatus();
+  }
+
+  async function automationTick() {
+    try {
+      const now = Date.now();
+      // 看门狗先行：锁被占时也要检查是否卡住，不能直接 return 跳过。
+      checkAutomationWatchdog(now);
+      safeUpdateAutomationStatus();
+      if (!document.body) return;
+      // 功能刚开启、正在等新设置同步时不抢跑，避免用旧设置建队列/扫帖。
+      if (pendingAutomationEnable.size) return;
+      if (automationScheduler.lock || automationScheduler.tickLoopActive) return;
+      if (now < automationScheduler.tickNextAllowedAt) return;
+
+      automationScheduler.tickLoopActive = true;
+      try {
+        recoverStaleAutomationFlows(now);
+        // 已关闭功能的残留流程清掉（与旧行为一致），不占调度。
+        if (!activeRelationFeature() && readRelationFlow()) clearRelationFlow();
+        if (!pageAutomation.autoFollowFull && readFollowFlow()) clearFollowFlow();
+        // 先刷新全部功能状态供状态行显示，再按轮转顺序逐个尝试：
+        // 没干活/终态/出错的功能让行下一个，干了活就结束本 tick。
+        for (const feature of AUTOMATION_FEATURE_ORDER) automationEligibility(feature, now);
+        const order = AUTOMATION_FEATURE_ORDER.map((_, index) =>
+          AUTOMATION_FEATURE_ORDER[(automationScheduler.cursor + index) % AUTOMATION_FEATURE_ORDER.length]);
+        for (const feature of order) {
+          if (automationScheduler.lock) break;
+          const eligibility = automationEligibility(feature);
+          if (!eligibility.eligible) continue;
+          const result = await runAutomationFeature(feature);
+          if (!result.ran) break;
+          automationScheduler.cursor = (AUTOMATION_FEATURE_ORDER.indexOf(feature) + 1)
+            % AUTOMATION_FEATURE_ORDER.length;
+          if (result.worked) break;
+        }
+        automationScheduler.tickFailures = 0;
+        automationScheduler.tickNextAllowedAt = 0;
+      } finally {
+        automationScheduler.tickLoopActive = false;
+      }
+      safeUpdateAutomationStatus();
+    } catch (error) {
+      // tick 顶层兜底：记日志并退避，避免 interval 每轮重复抛错静默卡住；
+      // 看门狗检查在退避判断之前，卡住的锁仍能被回收。
+      automationScheduler.tickFailures += 1;
+      automationScheduler.tickNextAllowedAt = Date.now()
+        + automationBackoffMs(automationScheduler.tickFailures);
+      bridgeSend('XEE_LOG', {
+        line: `自动化调度异常：${error.message || String(error)}（退避 ${Math.ceil(automationBackoffMs(automationScheduler.tickFailures) / 1000)} 秒后重试）`,
+      });
+    }
   }
 
   function automationTickIntervalMs() {
@@ -7577,9 +8211,11 @@
     updateAutomationStatus();
   }
 
+  // 手动处理与自动化共用页面锁（owner='manual'）：自动化运行时手动提示
+  // 稍候，手动运行时自动化不抢页面；手动卡住同样有看门狗回收。
   async function runActivePost() {
-    if (automationRunning) { showToast('正在处理其他帖子，请稍候', 'info'); return; }
-    automationRunning = true;
+    const generation = tryAcquireAutomationLock('manual');
+    if (!generation) { showToast('正在处理其他帖子，请稍候', 'info'); return; }
     try {
       const active = document.activeElement?.closest?.('article[data-testid="tweet"], article');
       const article = active && isVisible(active) ? active : topLevelArticles().find(isVisible);
@@ -7592,7 +8228,8 @@
         showToast(drafted ? '已处理当前帖子；回复只写入草稿，不会自动发送' : '当前帖子已跳过或未生成草稿', drafted ? 'success' : 'info');
       } catch (e) { showToast(e.message || '处理失败', 'error'); }
     } finally {
-      automationRunning = false;
+      releaseAutomationLock('manual', generation);
+      safeUpdateAutomationStatus();
     }
   }
 
