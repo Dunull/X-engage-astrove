@@ -3907,21 +3907,22 @@
       editable.dispatchEvent(new Event('change', { bubbles: true }));
       return replyEditorMatches(editable, value);
     }
-    selectReplyEditorContents(editable);
+    // X 的 DraftJS 编辑器逐字 insertText 会把已输入前缀重复插入
+    // （如「牛肉牛看牛肉牛起…」），改为每步全选后写入累计文本，
+    // 视觉上仍是逐字出现，但每一步都自校正、不会膨胀重复。
     let typedAny = false;
-    let typedLength = 0;
+    let typed = '';
     for (const segment of segments) {
       if (!editable.isConnected) return false;
       // 用户点走/切走焦点就立刻停，不再抢回焦点继续键入。
       if (typedAny && document.activeElement !== editable) return false;
-      const ok = segment === '\n'
-        ? document.execCommand('insertParagraph', false)
-        : document.execCommand('insertText', false, segment);
-      if (!ok && !typedAny) return null; // 编辑器拒绝逐字输入，走粘贴兜底
+      typed += segment;
+      editable.focus();
+      selectReplyEditorContents(editable);
+      const ok = document.execCommand('insertText', false, typed);
+      if (!ok && !typedAny) return null; // 编辑器拒绝输入，走粘贴兜底
       if (!ok) return false;
       typedAny = true;
-      typedLength += segment.length;
-      // 编辑器若重复插入导致文本膨胀，立即中止，避免一直键入。
       if (replyEditorText(editable).length > value.length + 8) return false;
       await new Promise((resolve) => setTimeout(resolve, typingDelayMs(segment, segments.length)));
     }

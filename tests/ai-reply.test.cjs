@@ -86,7 +86,7 @@ test('reply defaults: exclusions all on, zh+ja post language, auto-like on', () 
 
 test('reply text is typed character by character, not pasted at once', () => {
   assert.match(source, /async function typeTextIntoReply/);
-  assert.match(source, /document\.execCommand\('insertText', false, segment\)/);
+  assert.match(source, /document\.execCommand\('insertText', false, typed\)/);
   assert.match(source, /typingDelayMs\(segment, segments\.length\)/);
   // Paste is only a fallback when typing was rejected before any character.
   assert.match(source, /typed === null|typed === false/);
@@ -115,4 +115,8 @@ test('fill is single-flight and typing is human-paced', () => {
 test('typing aborts on focus loss or text blow-up', () => {
   assert.match(source, /typedAny && document\.activeElement !== editable/);
   assert.match(source, /replyEditorText\(editable\)\.length > value\.length \+ 8/);
+});
+
+test('typing writes cumulative text to avoid DraftJS prefix duplication', () => {
+  assert.match(source, /typed \+= segment;[\s\S]*?execCommand\('insertText', false, typed\)/);
 });
