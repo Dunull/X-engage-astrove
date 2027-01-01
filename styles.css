@@ -73,8 +73,6 @@ html[data-xee-theme="dark"] .xee-heat-metric.xee-badge--wilted{--xee-tier-dark:#
 /* 毛玻璃：半透明模糊底 + 细亮边 */
 .xee-heat-badge[data-style="glass"] .xee-heat-metric{background:var(--xee-tier-soft) !important;border:1px solid rgba(255,255,255,.55) !important;color:var(--xee-tier-dark) !important;backdrop-filter:blur(8px) saturate(1.6);-webkit-backdrop-filter:blur(8px) saturate(1.6);box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 2px 8px rgba(0,0,0,.08) !important}
 html[data-xee-theme="dark"] .xee-heat-badge[data-style="glass"] .xee-heat-metric{border-color:rgba(255,255,255,.22) !important;box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 2px 8px rgba(0,0,0,.35) !important}
-/* 霓虹发光：深色底 + 等级色辉光字 */
-.xee-heat-badge[data-style="neon"] .xee-heat-metric{background:#14101d !important;border:1px solid var(--xee-tier) !important;color:var(--xee-tier) !important;text-shadow:0 0 6px var(--xee-tier) !important;box-shadow:0 0 8px var(--xee-tier-soft),inset 0 0 8px var(--xee-tier-soft) !important}
 /* 等宽终端：黑底等宽字 + 方角 */
 .xee-heat-badge[data-style="terminal"] .xee-heat-metric{background:#0d1117 !important;border:1px solid #30363d !important;border-radius:4px;color:#3fb950 !important;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-weight:600;letter-spacing:.02em}
 .xee-heat-badge[data-style="terminal"] .xee-heat-average{color:#8b949e !important}
@@ -86,11 +84,6 @@ html[data-xee-theme="dark"] .xee-heat-badge[data-style="glass"] .xee-heat-metric
 .xee-heat-badge[data-style="bubble"] .xee-heat-metric{background:var(--xee-tier-soft) !important;border:0 !important;border-radius:14px 14px 14px 4px;color:var(--xee-tier-dark) !important;padding:3px 9px;box-shadow:0 3px 8px var(--xee-tier-soft) !important}
 /* 极简下划线：无底色，等级色虚线下划线 */
 .xee-heat-badge[data-style="underline"] .xee-heat-metric{background:transparent !important;border:0 !important;border-bottom:2px dotted var(--xee-tier) !important;border-radius:0;color:var(--xee-tier-dark) !important;padding:1px 2px}
-/* 深邃黑金：黑底金字金边 */
-.xee-heat-badge[data-style="blackgold"] .xee-heat-metric{background:linear-gradient(145deg,#1c1a17,#000) !important;border:1px solid #c9a227 !important;color:#e8c766 !important;box-shadow:0 2px 6px rgba(0,0,0,.35) !important}
-.xee-heat-badge[data-style="blackgold"] .xee-heat-average{color:#bfa05a !important}
-/* 糖果条纹：等级色斜纹底 */
-.xee-heat-badge[data-style="candy"] .xee-heat-metric{background:repeating-linear-gradient(45deg,var(--xee-tier-soft) 0 6px,transparent 6px 12px) !important;border:1px solid var(--xee-tier) !important;color:var(--xee-tier-dark) !important}
 
 
 /* 互动率标签紧跟在浏览速度之后显示。 */
@@ -696,3 +689,6 @@ html[data-xee-theme="dark"] .xee-relation-highlight { outline-color: #a58ae8 !im
 /* 徽章图标开关与样式 */
 .xee-heat-badge[data-icon-style="off"] .xee-heat-recent::before{content:none}
 .xee-heat-badge[data-icon-style="text"] .xee-heat-recent::before{font-weight:900}
+
+/* 纯文字：无边框、无背景、无下划线，只有等级色文字 */
+.xee-heat-badge[data-style="plain"] .xee-heat-metric{background:transparent !important;border:0 !important;box-shadow:none !important;color:var(--xee-tier-dark) !important;padding:1px 2px}
