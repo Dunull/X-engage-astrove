@@ -39,14 +39,14 @@
     autoLike: true,
     autoReplyDraft: false,
     dailyLikeLimit: 100,
-    dailyReplyLimit: 50,
-      fullReplyIntervalMinSec: 10,
-  fullReplyIntervalMaxSec: 20,
+    dailyReplyLimit: 100,
+      fullReplyIntervalMinSec: 30,
+  fullReplyIntervalMaxSec: 120,
     cleanReplyDaysAgo: 3,
     cleanReplyIncludeNested: false,
-    cleanReplyDailyMax: 50,
-  cleanReplyIntervalMinSec: 5,
-  cleanReplyIntervalMaxSec: 15,
+    cleanReplyDailyMax: 80,
+  cleanReplyIntervalMinSec: 3,
+  cleanReplyIntervalMaxSec: 20,
     fullReplyExclude: ['non-blue', 'text-only', 'image-only', 'mutual'],
     afterReplyLikeWaitMinMs: 2000,
     afterReplyLikeWaitMaxMs: 5000,
@@ -5166,8 +5166,8 @@
 
   const FULL_REPLY_NEXT_AT_KEY = 'xee-full-reply-next-at-v1';
   function fullReplyIntervalMs() {
-    const lo = Number.isFinite(Number(settings.fullReplyIntervalMinSec)) ? Math.max(0, Math.min(3600, Number(settings.fullReplyIntervalMinSec))) : 10;
-    const hi = Number.isFinite(Number(settings.fullReplyIntervalMaxSec)) ? Math.max(0, Math.min(3600, Number(settings.fullReplyIntervalMaxSec))) : 20;
+    const lo = Number.isFinite(Number(settings.fullReplyIntervalMinSec)) ? Math.max(0, Math.min(3600, Number(settings.fullReplyIntervalMinSec))) : 30;
+    const hi = Number.isFinite(Number(settings.fullReplyIntervalMaxSec)) ? Math.max(0, Math.min(3600, Number(settings.fullReplyIntervalMaxSec))) : 120;
     const min = Math.min(lo, hi); const max = Math.max(lo, hi);
     return Math.round((min + Math.random() * (max - min)) * 1000);
   }
@@ -8749,10 +8749,10 @@
     const dailyMax = Number(settings.cleanReplyDailyMax);
     return {
       daysAgo: Number.isFinite(days) && days >= 0 ? Math.min(3650, Math.floor(days)) : 3,
-      dailyMax: Number.isFinite(dailyMax) && dailyMax >= 1 ? Math.min(2000, Math.floor(dailyMax)) : 50,
+      dailyMax: Number.isFinite(dailyMax) && dailyMax >= 1 ? Math.min(2000, Math.floor(dailyMax)) : 80,
       includeNested: settings.cleanReplyIncludeNested === true,
-      intervalMinSec: Number.isFinite(Number(settings.cleanReplyIntervalMinSec)) ? Math.max(0, Math.min(3600, Number(settings.cleanReplyIntervalMinSec))) : 5,
-      intervalMaxSec: Number.isFinite(Number(settings.cleanReplyIntervalMaxSec)) ? Math.max(0, Math.min(3600, Number(settings.cleanReplyIntervalMaxSec))) : 15,
+      intervalMinSec: Number.isFinite(Number(settings.cleanReplyIntervalMinSec)) ? Math.max(0, Math.min(3600, Number(settings.cleanReplyIntervalMinSec))) : 3,
+      intervalMaxSec: Number.isFinite(Number(settings.cleanReplyIntervalMaxSec)) ? Math.max(0, Math.min(3600, Number(settings.cleanReplyIntervalMaxSec))) : 20,
     };
   }
   function ownHandleForClean() {
