@@ -207,6 +207,7 @@ function updateOverviewStatus() {
   if (provider) provider.textContent = providers[settings.aiProvider] || '未配置';
   applyPopupTheme(settings.themeMode || 'system');
   applyPopupFontScale(settings.uiFontScale);
+  applySettingTooltips();
   updatePageAutomationUi();
   renderFollowCooldown();
 }
@@ -718,6 +719,54 @@ function showOverviewFeedback(message, kind = 'error') {
     node.hidden = false;
     node.dataset.kind = kind;
     node.textContent = message;
+  }
+}
+
+
+// 每个设置项的悬浮提示：鼠标停在标签/控件上显示用途说明。
+const SETTING_TOOLTIPS = {
+  'auto-like': '全自动回复发送后，自动给原帖点赞',
+  'auto-draft': '刷到帖子时自动生成 AI 回复草稿，手动确认再发',
+  'reply-language-mode': 'AI 回复用什么语言生成',
+  'daily-like-limit': '每天自动点赞的上限，达到后当天不再点赞',
+  'daily-reply-limit': '每天自动回复的上限，达到后当天不再回复',
+  'full-reply-per-run-limit': '每次开启全自动回复最多回复几条',
+  'full-reply-max-per-minute': '全自动回复限速：每分钟最多发送几条',
+  'own-handles': '自己的 X 用户名，多个用逗号分隔，避免回复自己',
+  'blocked-user-ids': '屏蔽名单里的用户不会被自动回复/关注',
+  'clean-reply-days-ago': '清理多少天以前的自己的回复',
+  'clean-reply-daily-max': '每天最多清理几条，达到后自动停止',
+  'clean-reply-include-nested': '开：连回复他人评论的嵌套回复一起清理；关：只清理直接回复原帖的',
+  'auto-follow': '基础自动关注：看到符合条件的博主就关注',
+  'follow-max-followers': '只关注粉丝数低于此值的博主',
+  'follow-max-following': '只关注关注数不超过此值的博主',
+  'follow-min-ratio': '关注数至少达到粉丝数的这个比例才关注',
+  'follow-interval': '两次关注之间的间隔秒数',
+  'unfollow-max-per-run': '一键取关每次最多取关几人',
+  'humanize-actions': '开启后自动化会随机暂停、发呆，模拟真人节奏',
+  'ai-provider': 'AI 回复的生成服务',
+  'ai-model': '生成服务使用的模型名',
+  'ai-count': '每次生成几个候选回复',
+  'ai-max-chars': '每条回复的最大字数',
+  'theme-mode': '面板颜色模式',
+  'font-scale': '面板字体大小',
+  'leaderboard-enabled': '在 X 页面显示本页热度榜',
+  'leaderboard-count': '热度榜显示条数',
+  'stalled-threshold': '低于此浏览/小时判定为已停止增长',
+  'trending-threshold': '达到此浏览/小时判定为持续增长',
+  'viral-threshold': '达到此浏览/小时判定为正在爆发',
+  'high-reply-rate': '回复率达到此百分比显示高讨论标签',
+  'high-retweet-rate': '转推率达到此百分比显示高传播标签',
+  'high-like-rate': '点赞率达到此百分比显示高喜爱标签',
+  'badge-icon-enabled': '热度徽章是否显示图标',
+};
+function applySettingTooltips() {
+  for (const [id, tip] of Object.entries(SETTING_TOOLTIPS)) {
+    const el = $(id);
+    if (!el) continue;
+    el.title = tip;
+    const label = el.closest('label, .control-row, .field');
+    if (label) label.title = tip;
   }
 }
 
