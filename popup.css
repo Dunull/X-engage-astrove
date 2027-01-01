@@ -441,3 +441,7 @@ input:focus,textarea:focus,select:focus{border-color:#c9a3e8;box-shadow:0 0 0 3p
 .settings-card .range-field>span{grid-area:label;padding-top:0}
 .settings-card .range-field>.range-hint{grid-area:hint}
 .settings-card .range-field>.range-pair{grid-area:pair;justify-self:end}
+.feature-head strong{font-size:17px;font-weight:900;color:#5b2ea6;letter-spacing:.02em}
+.feature-head>div{display:flex;align-items:center;gap:8px}
+.feature-head>div::before{content:"";width:5px;height:20px;border-radius:3px;background:linear-gradient(180deg,#c94f8c,#7b4bc4)}
+:root[data-theme="dark"] .feature-head strong{color:#cdb4ff}
