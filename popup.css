@@ -460,3 +460,4 @@ input:focus,textarea:focus,select:focus{border-color:#c9a3e8;box-shadow:0 0 0 3p
 .settings-card .field{display:grid;grid-template-columns:1fr 1fr;align-items:center;column-gap:8px}
 .settings-card .field:has(>textarea){grid-template-columns:1fr}
 .settings-card .range-field{grid-template-columns:1fr 1fr}
+.section-subtitle{display:block;margin:10px 0 6px;font-size:15px;font-weight:800}
