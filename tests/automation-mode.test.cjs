@@ -132,3 +132,12 @@ test('in-progress reply is not blocked by follow occupation (no deadlock)', () =
   const src = read('content.js');
   assert.match(src, /feature === 'reply' && followOccupiesPage\(now\) && !replyOccupiesPage\(now\)/);
 });
+
+test('full reply per-minute rate limit wired end to end', () => {
+  assert.match(read('popup.html'), /id="full-reply-max-per-minute"/);
+  assert.match(read('popup.js'), /fullReplyMaxPerMinute: Math\.max\(1, Math\.min\(60/);
+  assert.match(read('background.js'), /fullReplyMaxPerMinute: 3/);
+  const src = read('content.js');
+  assert.match(src, /fullReplyRateLimitWaitMs/);
+  assert.match(src, /回复限速中（每分钟最多/);
+});

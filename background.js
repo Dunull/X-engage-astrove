@@ -52,6 +52,7 @@ const DEFAULT_SETTINGS = {
   dailyLikeLimit: 100,
   dailyReplyLimit: 50,
   fullReplyPerRunLimit: 10,
+    fullReplyMaxPerMinute: 3,
   fullReplyExclude: ['non-blue', 'text-only', 'image-only', 'mutual'],
   afterReplyLikeWaitMinMs: 2000,
   afterReplyLikeWaitMaxMs: 5000,

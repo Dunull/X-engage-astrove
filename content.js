@@ -42,6 +42,7 @@
     dailyLikeLimit: 100,
     dailyReplyLimit: 50,
     fullReplyPerRunLimit: 10,
+    fullReplyMaxPerMinute: 3,
     fullReplyExclude: ['non-blue', 'text-only', 'image-only', 'mutual'],
     afterReplyLikeWaitMinMs: 2000,
     afterReplyLikeWaitMaxMs: 5000,
@@ -3590,6 +3591,11 @@
       setAutomationStep('reply', 1);
       return '全自动关注正在使用当前标签页，回复扫描暂时等待';
     }
+    const rateWaitMs = fullReplyRateLimitWaitMs();
+    if (rateWaitMs > 0) {
+      setAutomationStep('reply', 1);
+      return `回复限速中（每分钟最多 ${fullReplyMaxPerMinuteValue()} 条），约 ${Math.ceil(rateWaitMs / 1000)} 秒后继续 · ${runProgress}`;
+    }
     setAutomationStep('reply', 1);
     if (pageAutomation.autoFollowFull && pageAutomation.autoReplyFull
       && followCooldownRemainingMs() <= 0) {
@@ -5139,7 +5145,29 @@
     return readFullReplyRun().count;
   }
 
+  const FULL_REPLY_SENT_AT_KEY = 'xee-full-reply-sent-at-v1';
+  function fullReplyMaxPerMinuteValue() {
+    const raw = Number(settings.fullReplyMaxPerMinute);
+    return Number.isFinite(raw) && raw >= 1 ? Math.min(60, Math.floor(raw)) : 3;
+  }
+  function fullReplySentTimestamps(now = Date.now()) {
+    try {
+      const list = JSON.parse(sessionStorage.getItem(FULL_REPLY_SENT_AT_KEY) || '[]');
+      return (Array.isArray(list) ? list : []).filter((at) => Number.isFinite(at) && now - at < 60000);
+    } catch (_) { return []; }
+  }
+  // 限速：最近 60 秒已发送达到上限时，返回还需等待的毫秒数。
+  function fullReplyRateLimitWaitMs(now = Date.now()) {
+    const sent = fullReplySentTimestamps(now);
+    if (sent.length < fullReplyMaxPerMinuteValue()) return 0;
+    return Math.max(0, Math.min(...sent) + 60000 - now);
+  }
   function noteFullReplyRunSent() {
+    try {
+      const sent = fullReplySentTimestamps();
+      sent.push(Date.now());
+      sessionStorage.setItem(FULL_REPLY_SENT_AT_KEY, JSON.stringify(sent.slice(-120)));
+    } catch (_) {}
     const run = ensureFullReplyRunStarted();
     run.count += 1;
     run.active = true;
@@ -8563,6 +8591,10 @@
       if (bothFullAutomationsOn() && followCooldownRemainingMs() <= 0
         && !replyFlowInProgress()) {
         return settle(false, 'waiting', { reason: '全自动关注优先，等待平台冷却' });
+      }
+      const rateWaitMs = fullReplyRateLimitWaitMs();
+      if (rateWaitMs > 0 && !replyFlowInProgress()) {
+        return settle(false, 'waiting', { reason: `回复限速中（每分钟最多 ${fullReplyMaxPerMinuteValue()} 条），约 ${Math.ceil(rateWaitMs / 1000)} 秒后继续` });
       }
       // 回复框已打开/达到上限等等待在 processFullAutoReply 内快速返回 false，
       // 调度层据此同 tick 让行 follow，这里不预先拦截（上限需要它做收尾）。
