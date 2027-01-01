@@ -51,7 +51,6 @@ const DEFAULT_SETTINGS = {
   autoReplyDraft: false,
   dailyLikeLimit: 100,
   dailyReplyLimit: 50,
-  fullReplyPerRunLimit: 10,
     fullReplyIntervalMinSec: 10,
   fullReplyIntervalMaxSec: 20,
   cleanReplyDaysAgo: 3,

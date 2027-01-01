@@ -41,8 +41,7 @@
     autoReplyDraft: false,
     dailyLikeLimit: 100,
     dailyReplyLimit: 50,
-    fullReplyPerRunLimit: 10,
-    fullReplyIntervalMinSec: 10,
+      fullReplyIntervalMinSec: 10,
   fullReplyIntervalMaxSec: 20,
     cleanReplyDaysAgo: 3,
     cleanReplyIncludeNested: false,
@@ -3595,7 +3594,7 @@
       setAutomationStep('reply', phaseText[phase][1]);
       return phaseText[phase][0];
     }
-    const runProgress = `本次已回复 ${fullReplyRunCount()}/${fullReplyPerRunLimitValue()}`;
+    const runProgress = `本次已回复 ${fullReplyRunCount()} 条`;
     if (relationOccupiesPage()) {
       setAutomationStep('reply', 1);
       const relationLabel = RELATION_SPECS[activeRelationFeature()]?.label || '一键回关/取关';
@@ -5195,16 +5194,8 @@
     return run.count;
   }
 
-  function fullReplyPerRunLimitValue() {
-    const raw = Number(settings.fullReplyPerRunLimit);
-    return Number.isFinite(raw) && raw >= 1 ? Math.min(2000, Math.floor(raw)) : 10;
-  }
-
-  // 返回已到达每次运行上限时的上限值；未到达返回 0。
-  function fullReplyPerRunLimitReached() {
-    const limit = fullReplyPerRunLimitValue();
-    return fullReplyRunCount() >= limit ? limit : 0;
-  }
+  // 「全自动回复每次」上限已移除：单次运行不再设条数上限。
+  function fullReplyPerRunLimitReached() { return 0; }
 
   // 达到每次运行上限后停止本轮并关闭当前标签页的全自动回复开关，
   // 避免 HOME 页每轮 tick 都重复提示；用户重新开启时会重置计数。
@@ -5920,7 +5911,7 @@
       }
       const runSentCount = noteFullReplyRunSent();
       const usedCommentCount = Math.max(comments.length, Number(flow.commentCount) || 0);
-      bridgeSend('XEE_LOG', { line: `全自动回复已发送到帖子 ${tweetId}（本次运行第 ${runSentCount}/${fullReplyPerRunLimitValue()} 条）；提示上下文包含 ${usedCommentCount} 条非广告评论` });
+      bridgeSend('XEE_LOG', { line: `全自动回复已发送到帖子 ${tweetId}（本次运行第 ${runSentCount} 条）；提示上下文包含 ${usedCommentCount} 条非广告评论` });
       await recordAutomatedAction({ deferPause: true, flow });
       if (pageAutomation.autoReplyFull && flow.likeOrder === 'after' && settings.autoLike) {
         await fullAutoLikeTarget(article, { deferPause: true, flow, skipStepWait: true });
