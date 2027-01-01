@@ -122,3 +122,8 @@ test('extension update reloads X tabs so new settings apply', () => {
   assert.match(bg, /runtime\.onInstalled\.addListener/);
   assert.match(bg, /tabs\.reload\(tab\.id\)/);
 });
+
+test('plain badge inline transparent and tabs permission for reload', () => {
+  assert.match(read('content.js'), /badge\.dataset\.style === 'plain'[\s\S]*?background', 'transparent', 'important'/);
+  assert.match(read('manifest.json'), /"tabs"/);
+});

@@ -1757,6 +1757,15 @@
       const metric = document.createElement('span');
       metric.className = `xee-heat-metric xee-heat-${kind}${tierClass ? ` ${tierClass}` : ''}`;
       metric.dataset.style = badge.dataset.style;
+      if (badge.dataset.style === 'plain') {
+        // 纯文字：内联强制无背景，避免旧样式表残留圆角底色。
+        metric.style.setProperty('background', 'transparent', 'important');
+        metric.style.setProperty('background-color', 'transparent', 'important');
+        metric.style.setProperty('background-image', 'none', 'important');
+        metric.style.setProperty('border', '0', 'important');
+        metric.style.setProperty('box-shadow', 'none', 'important');
+        metric.style.borderRadius = '0';
+      }
       metric.textContent = text;
       badge.appendChild(metric);
       return metric;
