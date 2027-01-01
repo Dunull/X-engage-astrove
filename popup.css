@@ -489,3 +489,5 @@ input:focus,textarea:focus,select:focus{border-color:#c9a3e8;box-shadow:0 0 0 3p
 #badge-icon-options{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 #badge-icon-options .badge-style-option{white-space:nowrap;overflow:hidden}
 .stat-grid{grid-template-columns:1fr 1fr 1fr}
+.field>.range-input{position:relative;display:flex;align-items:center}
+.field>.range-input input{flex:1;min-width:0;width:100%}
