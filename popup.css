@@ -476,3 +476,8 @@ input:focus,textarea:focus,select:focus{border-color:#c9a3e8;box-shadow:0 0 0 3p
 .settings-card .range-field>.range-pair{justify-self:stretch;display:flex;align-items:center;gap:6px}
 .settings-card .range-pair .range-input{flex:1;display:flex;align-items:center}
 .settings-card .range-pair input{flex:1;min-width:0;width:100%}
+.stat-grid{grid-template-columns:1.15fr 1fr 1fr}
+.stat-card small{white-space:nowrap}
+.settings-card .field{grid-template-columns:29fr 71fr}
+.settings-card .range-field{grid-template-columns:29fr 71fr}
+.settings-card .field:has(>select+textarea){grid-template-columns:29fr 71fr}
