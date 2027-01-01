@@ -186,6 +186,72 @@ async function saveSettings(patch) {
   return getSettings();
 }
 
+// 浏览量采样历史存扩展 storage.local，而不是页面 localStorage：
+// 页面存储按域名隔离（x.com / pro.x.com 不互通）、配额小且会被站点
+// 清理，切换/关闭标签页后容易丢采样。合并在后台串行执行，
+// 多个标签页只提交增量，互不整表覆盖。
+const VIEW_HISTORY_STORAGE_KEY = 'viewHistoryV2';
+const VIEW_HISTORY_WINDOW_MS = 2 * 60 * 60 * 1000;
+const VIEW_HISTORY_MAX_TWEETS = 2000;
+const VIEW_HISTORY_MAX_SAMPLES = 160;
+let viewHistoryQueue = Promise.resolve();
+
+function sanitizeViewHistory(raw, now = Date.now()) {
+  const cutoff = now - VIEW_HISTORY_WINDOW_MS;
+  const out = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const [key, rawSamples] of Object.entries(raw)) {
+    if (!/^\d{1,30}\|[a-z-]{1,40}$/.test(key) || !Array.isArray(rawSamples)) continue;
+    const byAt = new Map();
+    for (const sample of rawSamples.slice(-VIEW_HISTORY_MAX_SAMPLES * 2)) {
+      const at = Number(sample?.[0]);
+      const views = Number(sample?.[1]);
+      if (!Number.isFinite(at) || !Number.isFinite(views) || views < 0) continue;
+      if (at < cutoff || at > now + 1000) continue;
+      byAt.set(at, Math.max(Number(byAt.get(at)) || 0, views));
+    }
+    const samples = Array.from(byAt.entries())
+      .sort((a, b) => a[0] - b[0])
+      .slice(-VIEW_HISTORY_MAX_SAMPLES);
+    if (samples.length) out[key] = samples;
+  }
+  return out;
+}
+
+function pruneViewHistory(history, now = Date.now()) {
+  const entries = Object.entries(sanitizeViewHistory(history, now))
+    .sort((a, b) => (b[1][b[1].length - 1]?.[0] || 0) - (a[1][a[1].length - 1]?.[0] || 0))
+    .slice(0, VIEW_HISTORY_MAX_TWEETS);
+  return Object.fromEntries(entries);
+}
+
+async function getViewHistory() {
+  const stored = await ext.storage.local.get([VIEW_HISTORY_STORAGE_KEY]);
+  return pruneViewHistory(stored[VIEW_HISTORY_STORAGE_KEY] || {});
+}
+
+function mergeViewHistory(delta) {
+  const operation = viewHistoryQueue.then(async () => {
+    const now = Date.now();
+    const stored = await ext.storage.local.get([VIEW_HISTORY_STORAGE_KEY]);
+    const merged = pruneViewHistory(stored[VIEW_HISTORY_STORAGE_KEY] || {}, now);
+    for (const [key, samples] of Object.entries(sanitizeViewHistory(delta, now))) {
+      const byAt = new Map((merged[key] || []).map(([at, views]) => [at, views]));
+      for (const [at, views] of samples) {
+        byAt.set(at, Math.max(Number(byAt.get(at)) || 0, views));
+      }
+      merged[key] = Array.from(byAt.entries())
+        .sort((a, b) => a[0] - b[0])
+        .slice(-VIEW_HISTORY_MAX_SAMPLES);
+    }
+    const pruned = pruneViewHistory(merged, now);
+    await ext.storage.local.set({ [VIEW_HISTORY_STORAGE_KEY]: pruned });
+    return pruned;
+  });
+  viewHistoryQueue = operation.catch(() => undefined);
+  return operation;
+}
+
 function isSupportedXPageUrl(value) {
   try {
     const url = new URL(String(value || ''));
@@ -793,6 +859,11 @@ ext.runtime.onMessage.addListener((message, sender, sendResponse) => {
         sendResponse({ ok: true, settings: await getSettings() });
       } else if (message.type === 'XEE_SAVE_SETTINGS') {
         sendResponse({ ok: true, settings: await saveSettings(message.patch) });
+      } else if (message.type === 'XEE_GET_VIEW_HISTORY') {
+        sendResponse({ ok: true, history: await getViewHistory() });
+      } else if (message.type === 'XEE_MERGE_VIEW_HISTORY') {
+        await mergeViewHistory(message.history || {});
+        sendResponse({ ok: true });
       } else if (message.type === 'XEE_GET_STATUS') {
         sendResponse({ ok: true, status: await getStatus() });
       } else if (message.type === 'XEE_FOLLOW_RATE_LIMIT') {

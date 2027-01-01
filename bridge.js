@@ -33,6 +33,15 @@
 
     if (d.type === 'XEE_REQUEST_SETTINGS') {
       loadSettings();
+    } else if (d.type === 'XEE_REQUEST_VIEW_HISTORY') {
+      ext.runtime.sendMessage({ type: 'XEE_GET_VIEW_HISTORY' })
+        .then((res) => {
+          if (res?.ok) postToMain({ type: 'XEE_VIEW_HISTORY_SYNC', history: res.history || {} });
+        })
+        .catch(() => {});
+    } else if (d.type === 'XEE_MERGE_VIEW_HISTORY') {
+      ext.runtime.sendMessage({ type: 'XEE_MERGE_VIEW_HISTORY', history: d.history || {} })
+        .catch(() => {});
     } else if (d.type === 'XEE_PAGE_AUTOMATION_REQUEST') {
       ext.runtime.sendMessage({ type: 'XEE_GET_PAGE_AUTOMATION' })
         .then((res) => {
@@ -92,6 +101,10 @@
 
   ext.storage.onChanged.addListener((changes, area) => {
     if (area === 'sync' || (area === 'local' && changes.aiApiKey)) loadSettings();
+    // 其他标签页写入的新采样同步到本页，避免本页基线落后。
+    if (area === 'local' && changes.viewHistoryV2?.newValue) {
+      postToMain({ type: 'XEE_VIEW_HISTORY_SYNC', history: changes.viewHistoryV2.newValue });
+    }
   });
 
   async function handleShortcut(command) {
@@ -152,4 +165,9 @@
   });
 
   loadSettings();
+  ext.runtime.sendMessage({ type: 'XEE_GET_VIEW_HISTORY' })
+    .then((res) => {
+      if (res?.ok) postToMain({ type: 'XEE_VIEW_HISTORY_SYNC', history: res.history || {} });
+    })
+    .catch(() => {});
 })();

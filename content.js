@@ -76,14 +76,16 @@
   let pageAutomation = { ...PAGE_AUTOMATION_DEFAULTS };
   const tweetDataStore = new Map();
   const VIEW_HISTORY_STORAGE_KEY = 'xee-view-history-v1';
-  const VIEW_SAMPLE_INTERVAL_MS = 60 * 1000;
+  const VIEW_SAMPLE_INTERVAL_MS = 30 * 1000;
   const VIEW_HISTORY_WINDOW_MS = 2 * 60 * 60 * 1000;
-  const VIEW_HISTORY_MAX_TWEETS = 1000;
-  const VIEW_HISTORY_MAX_SAMPLES = 130;
+  const VIEW_HISTORY_MAX_TWEETS = 2000;
+  const VIEW_HISTORY_MAX_SAMPLES = 160;
   const tweetViewHistory = new Map();
   let viewHistoryLoaded = false;
+  let viewHistorySynced = false;
   let viewHistorySaveTimer = 0;
   let viewHistoryDirty = false;
+  const viewHistoryDirtyKeys = new Set();
   // 浏览量回落重置基线的时间；合并其他标签页数据时忽略重置前的旧样本。
   const viewHistoryResetAt = new Map();
   const articleTweetIds = new WeakMap();
@@ -554,7 +556,17 @@
       || !['x.com', 'pro.x.com'].includes(window.location.hostname)) return;
     const message = event.data;
     if (!message || message.__xee !== true || typeof message.type !== 'string') return;
-    if (message.type === 'XEE_SETTINGS') {
+    if (message.type === 'XEE_VIEW_HISTORY_SYNC') {
+      viewHistorySynced = true;
+      loadTweetViewHistory();
+      mergeTweetViewHistory(parseStoredViewHistory(
+        message.history || {}, Date.now() - VIEW_HISTORY_WINDOW_MS,
+      ));
+      scheduleRender();
+      scheduleLeaderboardRender();
+    } else if (message.type === 'XEE_SETTINGS') {
+      // bridge 可能先于本脚本发来采样同步而被错过，设置到达时补请求一次。
+      if (!viewHistorySynced) bridgeSend('XEE_REQUEST_VIEW_HISTORY');
       const previousBlockedUserIds = String(settings.blockedUserIds || '');
       const previousReplyFilter = JSON.stringify([
         settings.replyPostLanguage, settings.replyLanguageMode, settings.fullReplyExclude,
@@ -722,6 +734,11 @@
     return Math.round(n * multiplier);
   }
 
+  // DOM 缩写数（1.2万 / 3.4K）分辨率太粗，不能当精确浏览量采样。
+  function metricTextIsApprox(text) {
+    return /[\d.,\s]\s*[kmb万億亿千](?![a-z])/i.test(String(text || ''));
+  }
+
   function snowflakeToIso(id) {
     if (!/^\d{15,20}$/.test(String(id || ''))) return '';
     try {
@@ -749,40 +766,67 @@
 
   function parseStoredViewHistory(raw, cutoff) {
     const parsed = new Map();
-    let saved = null;
-    try { saved = JSON.parse(raw || '{}'); } catch (_) { return parsed; }
+    let saved = raw;
+    if (typeof raw === 'string') {
+      try { saved = JSON.parse(raw || '{}'); } catch (_) { return parsed; }
+    }
     for (const [storedKey, rawSamples] of Object.entries(saved || {})) {
       const [id, source = 'timeline'] = storedKey.split('|', 2);
       const key = `${id}|${source}`;
-      if (!/^\d{1,30}$/.test(id) || !Array.isArray(rawSamples)) continue;
+      if (!/^\d{1,30}$/.test(id) || !/^[a-z-]{1,40}$/.test(source) || !Array.isArray(rawSamples)) continue;
       const samples = rawSamples
         .map((sample) => ({ at: Number(sample?.[0]), views: Number(sample?.[1]) }))
         .filter((sample) => Number.isFinite(sample.at) && sample.at >= cutoff
-          && Number.isFinite(sample.views) && sample.views >= 0)
-        .slice(-VIEW_HISTORY_MAX_SAMPLES);
+          && sample.at <= Date.now() + 1000
+          && Number.isFinite(sample.views) && sample.views >= 0);
       if (samples.length) parsed.set(key, samples);
     }
     return parsed;
   }
 
-  // 把一份采样表合并进内存：同时间戳取较大浏览量，按时间排序并裁剪。
-  // 多标签页各持有内存副本，落盘/收到 storage 事件时都先合并，
+  // 采样压缩：最近 75 分钟保留全部（30 秒间隔约 150 个），更早的
+  // 每 10 分钟留一个锚点。旧版每次浏览量变化都记一个样本、只留
+  // 最后 130 个，热门帖几分钟就把一小时前的基线挤掉。
+  function compactViewSamples(samples, now = Date.now()) {
+    const cutoff = now - VIEW_HISTORY_WINDOW_MS;
+    const denseCutoff = now - 75 * 60 * 1000;
+    const byAt = new Map();
+    for (const sample of samples || []) {
+      if (!Number.isFinite(sample?.at) || !Number.isFinite(sample?.views)) continue;
+      if (sample.at < cutoff || sample.at > now + 1000 || sample.views < 0) continue;
+      byAt.set(sample.at, Math.max(Number(byAt.get(sample.at)) || 0, sample.views));
+    }
+    const sorted = Array.from(byAt.entries())
+      .map(([at, views]) => ({ at, views }))
+      .sort((a, b) => a.at - b.at);
+    const out = [];
+    let maxViews = -1;
+    let lastSparseBucket = -1;
+    for (const sample of sorted) {
+      if (sample.views < maxViews) continue; // 累计值单调不减，低值是脏样本
+      maxViews = sample.views;
+      if (sample.at < denseCutoff) {
+        const bucket = Math.floor(sample.at / (10 * 60 * 1000));
+        if (bucket === lastSparseBucket && out.length) out[out.length - 1] = sample;
+        else { out.push(sample); lastSparseBucket = bucket; }
+      } else {
+        out.push(sample);
+      }
+    }
+    return out.slice(-VIEW_HISTORY_MAX_SAMPLES);
+  }
+
+  // 把一份采样表合并进内存：同时间戳取较大浏览量，按时间排序并压缩。
+  // 多标签页各持有内存副本，落盘/收到同步时都先合并，
   // 避免某个标签页整表覆盖掉其他标签页刚采的样本。
   function mergeTweetViewHistory(incoming) {
-    const cutoff = Date.now() - VIEW_HISTORY_WINDOW_MS;
+    const now = Date.now();
     for (const [key, samples] of incoming) {
       const resetAt = Number(viewHistoryResetAt.get(key) || 0);
-      const byAt = new Map();
-      for (const sample of tweetViewHistory.get(key) || []) byAt.set(sample.at, sample.views);
-      for (const sample of samples) {
-        if (sample.at < cutoff || sample.at < resetAt) continue;
-        byAt.set(sample.at, Math.max(Number(byAt.get(sample.at)) || 0, sample.views));
-      }
-      const merged = Array.from(byAt.entries())
-        .map(([at, views]) => ({ at, views }))
-        .filter((sample) => sample.at >= cutoff)
-        .sort((a, b) => a.at - b.at)
-        .slice(-VIEW_HISTORY_MAX_SAMPLES);
+      const merged = compactViewSamples([
+        ...(tweetViewHistory.get(key) || []),
+        ...samples.filter((sample) => sample.at >= resetAt),
+      ], now);
       if (merged.length) {
         tweetViewHistory.delete(key);
         tweetViewHistory.set(key, merged);
@@ -802,12 +846,17 @@
     if (viewHistoryLoaded) return;
     viewHistoryLoaded = true;
     const cutoff = Date.now() - VIEW_HISTORY_WINDOW_MS;
-    try {
-      mergeTweetViewHistory(parseStoredViewHistory(localStorage.getItem(VIEW_HISTORY_STORAGE_KEY), cutoff));
-    } catch (_) {}
-    try {
-      mergeTweetViewHistory(parseStoredViewHistory(sessionStorage.getItem(VIEW_HISTORY_STORAGE_KEY), cutoff));
-    } catch (_) {}
+    // 旧版页面 localStorage/sessionStorage 采样先导入，再向扩展
+    // storage 请求权威副本（跨标签页/域名/关闭重开都在）。
+    for (const storage of [localStorage, sessionStorage]) {
+      try {
+        const legacy = parseStoredViewHistory(storage.getItem(VIEW_HISTORY_STORAGE_KEY), cutoff);
+        mergeTweetViewHistory(legacy);
+        // 旧版页面存储里的样本迁移到扩展 storage，避免只留在本域名。
+        for (const key of legacy.keys()) saveTweetViewHistorySoon(key);
+      } catch (_) {}
+    }
+    bridgeSend('XEE_REQUEST_VIEW_HISTORY');
   }
 
   function flushTweetViewHistory() {
@@ -818,7 +867,18 @@
     // 没有新样本就不写：关闭一个旧标签页时不能用它的旧副本覆盖新数据。
     if (!viewHistoryDirty) return;
     loadTweetViewHistory();
-    const cutoff = Date.now() - VIEW_HISTORY_WINDOW_MS;
+    const now = Date.now();
+    const cutoff = now - VIEW_HISTORY_WINDOW_MS;
+    // 增量提交给扩展 storage，后台串行合并，多标签页互不覆盖。
+    const delta = {};
+    for (const key of viewHistoryDirtyKeys) {
+      const samples = compactViewSamples(tweetViewHistory.get(key) || [], now);
+      if (samples.length) delta[key] = samples.map((sample) => [sample.at, sample.views]);
+    }
+    if (Object.keys(delta).length) bridgeSend('XEE_MERGE_VIEW_HISTORY', { history: delta });
+    viewHistoryDirtyKeys.clear();
+    // 页面 localStorage 同步备份：刷新/关闭瞬间 bridge 消息可能来不及
+    // 送达，同域名重开时先用这份恢复，再与扩展 storage 合并。
     try {
       mergeTweetViewHistory(parseStoredViewHistory(localStorage.getItem(VIEW_HISTORY_STORAGE_KEY), cutoff));
     } catch (_) {}
@@ -826,10 +886,9 @@
       .map(([key, samples]) => [key, samples.filter((sample) => sample.at >= cutoff)])
       .filter(([, samples]) => samples.length)
       .sort((a, b) => (b[1][b[1].length - 1]?.at || 0) - (a[1][a[1].length - 1]?.at || 0));
-    // 配额不足时逐级裁剪（每帖样本数、帖子数），而不是整表写入失败后静默丢弃。
     const levels = [
       [VIEW_HISTORY_MAX_SAMPLES, VIEW_HISTORY_MAX_TWEETS],
-      [61, VIEW_HISTORY_MAX_TWEETS],
+      [61, 1000],
       [31, 700],
       [16, 400],
       [8, 200],
@@ -845,22 +904,15 @@
         return;
       } catch (_) { /* 继续下一级裁剪 */ }
     }
-    // localStorage 实在写不下时退到 sessionStorage，至少刷新不丢。
-    try {
-      const saved = {};
-      for (const [key, samples] of entries.slice(0, 200)) {
-        saved[key] = samples.slice(-16).map((sample) => [sample.at, sample.views]);
-      }
-      sessionStorage.setItem(VIEW_HISTORY_STORAGE_KEY, JSON.stringify(saved));
-      viewHistoryDirty = false;
-    } catch (_) {}
+    viewHistoryDirty = false;
   }
 
-  function saveTweetViewHistorySoon() {
+  function saveTweetViewHistorySoon(key) {
     viewHistoryDirty = true;
+    if (key) viewHistoryDirtyKeys.add(key);
     if (viewHistorySaveTimer) return;
-    // 节流落盘：采样频繁时最多每 2 秒写一次，关闭/隐藏时立即 flush。
-    viewHistorySaveTimer = setTimeout(flushTweetViewHistory, 2000);
+    // 节流落盘：采样频繁时最多每 5 秒写一次，关闭/隐藏时立即 flush。
+    viewHistorySaveTimer = setTimeout(flushTweetViewHistory, 5000);
   }
 
   window.addEventListener('pagehide', flushTweetViewHistory);
@@ -877,43 +929,75 @@
     ));
   });
 
+  // 同一帖子在不同入口的浏览量来源可能切换（时间线累计值 / 官方
+  // 分析指标）。新来源没有历史时，用旧来源样本按当前值比例缩放
+  // 做基线，避免一切换来源采样就从零开始。
+  const viewHistorySeedTriedAt = new Map();
+  function seedViewHistoryFromOtherSource(id, key, views, now) {
+    if (now - Number(viewHistorySeedTriedAt.get(key) || 0) < 5 * 60 * 1000) return null;
+    viewHistorySeedTriedAt.set(key, now);
+    let best = null;
+    for (const [otherKey, samples] of tweetViewHistory) {
+      if (otherKey === key || !otherKey.startsWith(`${id}|`) || samples.length < 2) continue;
+      if (!best || samples[0].at < best[0].at) best = samples;
+    }
+    const latest = best?.[best.length - 1];
+    if (!latest || !(latest.views > 0)) return null;
+    const ratio = views / latest.views;
+    if (!(ratio >= 0.5 && ratio <= 2)) return null;
+    const seeded = compactViewSamples([
+      ...best.map((sample) => ({ at: sample.at, views: Math.round(sample.views * ratio) })),
+      { at: now, views },
+    ], now);
+    if (seeded.length < 2) return null;
+    tweetViewHistory.set(key, seeded);
+    saveTweetViewHistorySoon(key);
+    return seeded;
+  }
+
   function recordTweetViewSample(data, now = Date.now()) {
     const id = String(data?.id || '');
     const views = Number(data?.views);
     if (!/^\d{1,30}$/.test(id) || !Number.isFinite(views) || views < 0) return [];
     loadTweetViewHistory();
     const source = String(data?.viewsSource || 'timeline');
+    if (source === 'dom-approx') {
+      // DOM 缩写数（1.2万）分辨率太粗，记成样本会让基线偏差上万、
+      // 增速虚高；只返回已有精确样本供展示采样进度。
+      return tweetViewHistory.get(`${id}|timeline`)
+        || tweetViewHistory.get(`${id}|official-analytics-metrics`)
+        || [];
+    }
     const key = `${id}|${source}`;
     let samples = tweetViewHistory.get(key) || [];
+    if (!samples.length || (samples.length < 3 && now - samples[0].at < 60000)) {
+      const seeded = seedViewHistoryFromOtherSource(id, key, views, now);
+      if (seeded) return seeded;
+    }
     const latest = samples[samples.length - 1];
     if (latest && views < latest.views) {
-      // X sometimes switches between public timeline counts and owner-only
-      // impression metrics; a lower/reset counter starts a fresh baseline.
-      samples = [{ at: now, views }];
-      viewHistoryResetAt.set(key, now);
-      tweetViewHistory.set(key, samples);
-      saveTweetViewHistorySoon();
+      // 浏览量回落多半是缓存旧值/口径抖动。旧版直接清空整段历史
+      // 重置基线，刷新后采样就没了；现在保留历史、忽略低值，
+      // 等数值恢复后再继续采样。
       return samples;
     }
-    let changed = false;
-    if (latest && views !== latest.views) {
-      if (now > latest.at) samples.push({ at: now, views });
-      else samples[samples.length - 1] = { at: latest.at, views };
-      changed = true;
-    } else if (!latest || now - latest.at >= VIEW_SAMPLE_INTERVAL_MS) {
-      samples.push({ at: now, views });
-      changed = true;
+    if (latest && now - latest.at < VIEW_SAMPLE_INTERVAL_MS) {
+      // 30 秒内不重复采样：旧版每次变化都记，130 个上限几分钟就
+      // 把一小时基线挤掉。当前增速用当前浏览量对基线计算，
+      // 不依赖最新样本是否刚更新。
+      return samples;
     }
-    // 没有新样本时不标脏、不落盘，避免无谓整表写入覆盖其他标签页数据。
-    if (!changed) return samples;
-    const cutoff = now - VIEW_HISTORY_WINDOW_MS;
-    samples = samples.filter((sample) => sample.at >= cutoff).slice(-VIEW_HISTORY_MAX_SAMPLES);
+    samples = compactViewSamples([...samples, { at: now, views }], now);
     tweetViewHistory.delete(key);
     tweetViewHistory.set(key, samples);
-    while (tweetViewHistory.size > VIEW_HISTORY_MAX_TWEETS) {
-      tweetViewHistory.delete(tweetViewHistory.keys().next().value);
+    if (tweetViewHistory.size > VIEW_HISTORY_MAX_TWEETS) {
+      const entries = Array.from(tweetViewHistory.entries())
+        .sort((a, b) => (b[1][b[1].length - 1]?.at || 0) - (a[1][a[1].length - 1]?.at || 0))
+        .slice(0, VIEW_HISTORY_MAX_TWEETS);
+      tweetViewHistory.clear();
+      for (const [entryKey, entrySamples] of entries) tweetViewHistory.set(entryKey, entrySamples);
     }
-    saveTweetViewHistorySoon();
+    saveTweetViewHistorySoon(key);
     return samples;
   }
 
@@ -921,10 +1005,14 @@
     if (!data?.id) return false;
     const id = String(data.id);
     const old = tweetDataStore.get(id) || {};
+    const keepExactViews = data.viewsSource === 'dom-approx'
+      && old.views !== null && old.views !== undefined && old.viewsSource !== 'dom-approx';
     const next = {
       ...old,
       ...data,
-      views: data.views === null || data.views === undefined ? old.views ?? null : data.views,
+      views: keepExactViews ? old.views
+        : data.views === null || data.views === undefined ? old.views ?? null : data.views,
+      viewsSource: keepExactViews ? old.viewsSource : data.viewsSource || old.viewsSource || 'timeline',
       createdAt: data.createdAt || old.createdAt || '',
       text: data.text || old.text || '',
       userId: String(data.userId || old.userId || ''),
@@ -938,7 +1026,7 @@
       bookmarks: data.bookmarks ?? old.bookmarks ?? 0,
     };
     const changed = !tweetDataStore.has(id)
-      || ['views', 'createdAt', 'likes', 'retweets', 'replies', 'bookmarks', 'text', 'screenName', 'userId', 'replyToTweetId', 'replyToScreenName', 'conversationId', 'lang']
+      || ['views', 'viewsSource', 'createdAt', 'likes', 'retweets', 'replies', 'bookmarks', 'text', 'screenName', 'userId', 'replyToTweetId', 'replyToScreenName', 'conversationId', 'lang']
         .some((key) => next[key] !== old[key]);
     if (!changed) return false;
     tweetDataStore.set(id, next);
@@ -1416,9 +1504,20 @@
     };
     const groupViews = parseGroupCount(groupLabel, ['views?', '次觀看', '次查看', '次观看', '件の表示', '조회']);
     const hasGroupViewLabel = /views?|次觀看|次查看|次观看|件の表示|조회/i.test(groupLabel);
-    const viewCount = parseMetric(analytics?.getAttribute('aria-label') || analytics?.textContent)
-      ?? parseMetric(viewsAction?.getAttribute('aria-label') || viewsAction?.textContent)
-      ?? (hasGroupViewLabel ? groupViews : null);
+    const viewTextCandidates = [
+      analytics?.getAttribute('aria-label'), analytics?.textContent,
+      viewsAction?.getAttribute('aria-label'), viewsAction?.textContent,
+    ];
+    let viewCount = null;
+    let viewsApprox = false;
+    for (const candidate of viewTextCandidates) {
+      const parsed = parseMetric(candidate);
+      if (parsed !== null) { viewCount = parsed; viewsApprox = metricTextIsApprox(candidate); break; }
+    }
+    if (viewCount === null && hasGroupViewLabel) {
+      viewCount = groupViews;
+      viewsApprox = metricTextIsApprox(groupLabel);
+    }
     const statusHref = ownNodes(article, `a[href*="/status/${id}"]`)
       .find((link) => !link.hasAttribute('data-xee-views-link'))?.getAttribute('href') || '';
     const userId = String(article.getAttribute('data-user-id') || own('[data-user-id]')?.getAttribute('data-user-id') || '');
@@ -1427,6 +1526,7 @@
       screenName: statusHref.match(/\/([^/]+)\/status\//)?.[1] || '',
       userId,
       views: viewCount,
+      viewsSource: viewsApprox ? 'dom-approx' : 'timeline',
       likes: readButtonCount('button[data-testid="like"], button[data-testid="unlike"], [data-engagement-action="like"] button'),
       retweets: readButtonCount('button[data-testid="retweet"], button[data-testid="unretweet"], [data-engagement-action="retweet"] button'),
       replies: readButtonCount('button[data-testid="reply"], [data-engagement-action="reply"] button'),
@@ -1459,6 +1559,7 @@
     const id = String(data?.id || '');
     const views = Number(data?.views);
     if (!id || !Number.isFinite(views) || views < 0) return null;
+    if (data?.viewsSource === 'dom-approx') return null;
     const samples = recordTweetViewSample(data, now);
     return window.__xeeHeatMath?.calculateHourlyViews({ views, samples, now }) || null;
   }
@@ -8620,6 +8721,7 @@
     setInterval(scheduleRender, 60000);
   }
 
+  loadTweetViewHistory();
   requestSettings();
   requestPageAutomation();
   refreshStatus();
