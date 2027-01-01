@@ -352,15 +352,20 @@ input:focus,textarea:focus,select:focus{border-color:#c9a3e8;box-shadow:0 0 0 3p
 .switch{width:38px;height:22px}
 .switch span{background:#eadfea}
 .switch span::before{width:16px;height:16px}
-.switch input:checked+span{background:linear-gradient(120deg,#e58bb4,#9a6bd8)}
+.switch input:checked+span{background:linear-gradient(120deg,#d95f9e,#7c4dd6);box-shadow:0 2px 8px rgba(163,79,196,.45),inset 0 0 0 1.5px rgba(163,79,196,.65)}
 .switch input:checked+span::before{transform:translateX(16px)}
-/* 语言/排除/地区选项：胶囊 chip */
+/* 语言/排除/地区选项：胶囊 chip，选中态加深填充+描边+对勾，一眼可辨 */
 .reply-language-options{gap:6px;margin:2px 0 8px}
-.reply-language-options label{position:relative;padding:4px 11px;border:1px solid #f0e0ec;border-radius:99px;background:#fffafd;color:#7a6a86;cursor:pointer;transition:all .15s ease}
-.reply-language-options label:hover{border-color:#dcbde4}
+.reply-language-options label{position:relative;padding:4px 11px;border:1.5px solid #e3c9e2;border-radius:99px;background:#fffafd;color:#6d5a7d;cursor:pointer;transition:all .15s ease}
+.reply-language-options label:hover{border-color:#c99bd8;background:#fdf2f8}
 .reply-language-options input{position:absolute;opacity:0;width:1px;height:1px}
-.reply-language-options label:has(input:checked){border-color:transparent;color:#fff;background:linear-gradient(120deg,#e58bb4,#9a6bd8);box-shadow:0 2px 7px rgba(190,120,190,.28)}
-.reply-language-options label:has(input:focus-visible){outline:2px solid #c9a3e8;outline-offset:2px}
+.reply-language-options label:has(input:checked){border-color:#a34fc4;color:#fff;font-weight:700;background:linear-gradient(120deg,#d95f9e,#7c4dd6);box-shadow:0 3px 10px rgba(163,79,196,.45),inset 0 0 0 1.5px rgba(255,255,255,.55)}
+.reply-language-options label:has(input:checked) span::before{content:"✓ ";font-weight:800}
+.reply-language-options label:has(input:focus-visible){outline:2.5px solid #a34fc4;outline-offset:2px}
+/* 全自动回复排除条件：整行横排，三个选项等分占满水平空间 */
+.reply-exclude-field{margin-top:2px}
+.reply-exclude-options{display:flex;flex-wrap:nowrap;width:100%;margin:2px 0 4px}
+.reply-exclude-options label{flex:1 1 0;min-width:0;justify-content:center;padding:5px 4px;text-align:center;white-space:nowrap}
 .overview-status-list{display:grid;grid-template-columns:1fr 1fr;gap:0 14px;margin-top:2px}
 .overview-status-row{min-height:26px;border-top-color:#f7eef4}
 .shortcut-card{margin-top:8px;padding:8px 10px;border-radius:14px;gap:5px 8px}
@@ -383,7 +388,8 @@ input:focus,textarea:focus,select:focus{border-color:#c9a3e8;box-shadow:0 0 0 3p
 :root[data-theme="dark"] input[type="password"],:root[data-theme="dark"] input[type="number"],
 :root[data-theme="dark"] textarea,:root[data-theme="dark"] select{border-color:#453656;background:#241c2e}
 :root[data-theme="dark"] .button-secondary{border-color:#453656;background:#2a2136;color:#e6dcf2}
-:root[data-theme="dark"] .reply-language-options label{border-color:#453656;background:#2a2136;color:#cbbcd9}
-:root[data-theme="dark"] .reply-language-options label:has(input:checked){color:#fff}
+:root[data-theme="dark"] .reply-language-options label{border-color:#5a4470;background:#2a2136;color:#d8c9e8}
+:root[data-theme="dark"] .reply-language-options label:hover{border-color:#8a63b8;background:#332743}
+:root[data-theme="dark"] .reply-language-options label:has(input:checked){border-color:#f0a8c8;color:#fff;background:linear-gradient(120deg,#e56aa8,#8f5fe0);box-shadow:0 3px 12px rgba(229,106,168,.5),inset 0 0 0 1.5px rgba(255,255,255,.6)}
 :root[data-theme="dark"] .switch span{background:#453656}
 :root[data-theme="dark"] .header-status{border-color:#453656;background:rgba(40,32,49,.8)}

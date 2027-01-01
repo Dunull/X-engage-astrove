@@ -340,7 +340,8 @@
     if (!flow) return false;
     if (followCooldownRemainingMs() > AUTOMATION_OCCUPY_WAIT_MS) return false;
     if (Number(flow.nextAllowedAt || 0) - now > AUTOMATION_OCCUPY_WAIT_MS) return false;
-    return (Boolean(seedFollowersPageHandle()) && flow.phase === 'seed-page')
+    const seedPage = seedFollowersPageHandle();
+    return (Boolean(seedPage) && !isOwnSeedPageHandle(seedPage) && flow.phase === 'seed-page')
       || (isFollowUserSearchPage() && flow.phase === 'discover-search');
   }
 
@@ -3272,7 +3273,9 @@
         setAutomationStep('follow', 2);
         return `正在搜索「${String(flow.searchTerm || '目标语言关键词')}」用户并筛选合格博主 · 已关注 ${Array.isArray(flow.followed) ? flow.followed.length : 0}`;
       }
-      const seed = seedFollowersPageHandle() || profilePageHandle();
+      const seedPage = seedFollowersPageHandle();
+      const seed = (seedPage && !isOwnSeedPageHandle(seedPage) ? seedPage : '')
+        || profilePageHandle();
       const followedCount = Array.isArray(flow?.followed) ? flow.followed.length : 0;
       const processedCount = Array.isArray(flow?.processed) ? flow.processed.length : 0;
       const seedNote = `种子 ${Array.isArray(flow?.seeds) ? flow.seeds.length : 0} 个`;
@@ -5963,6 +5966,13 @@
     return RESERVED_PROFILE_HANDLES.has(handle) ? '' : handle;
   }
 
+  // 自己的认证关注者页不是裂变目标页：全自动关注只能在目标种子账号的
+  // 关注者列表里找人，停在自己页面时必须离开去目标种子/搜索，不能原地滚动。
+  function isOwnSeedPageHandle(handle) {
+    const normalized = validHandle(handle);
+    return Boolean(normalized && ownHandleSet().has(normalized));
+  }
+
   function profilePageHandle() {
     const match = location.pathname.match(/^\/([A-Za-z0-9_]{1,15})\/?$/);
     if (!match) return '';
@@ -6358,8 +6368,9 @@
     return candidates[candidates.length - 1];
   }
 
-  // 全自动关注优先从合格蓝 V 种子及其关注者裂变；种子耗尽时转为随机多关键词搜索，
-  // 按所选地区寻找新用户，并循环轮换关键词，不会反复回到自己的关注者列表。
+  // 全自动关注只从目标合格蓝 V 种子的关注者列表裂变；没有种子/种子耗尽时
+  // 转为随机多关键词搜索发现新种子。自己账号永不作种子，也不在自己的
+  // 认证关注者页面扫描滚动。
   async function processFissionFollowFlow(flow) {
     automationHeartbeat('follow');
     if (!pageAutomation.autoFollowFull) return;
@@ -6390,7 +6401,39 @@
       return;
     }
 
-    if (seed !== validHandle(currentUserHandle())) {
+    if (isOwnSeedPageHandle(seed)) {
+      // 旧版本把自己账号当初始种子，流程会停在自己的认证关注者页一直滚动，
+      // 永远进不了目标种子的粉丝列表。这里清掉自己种子并立刻前往目标种子
+      // （无种子时走搜索发现），绝不在自己页面扫描/滚动。
+      flow.seeds = flow.seeds.filter((handle) => !isOwnSeedPageHandle(handle));
+      flow.phase = 'idle';
+      flow.phaseHandle = '';
+      flow.phaseStartedAt = 0;
+      flow.seedEnteredAt = 0;
+      flow.nextAllowedAt = 0;
+      saveFollowFlow(flow);
+      bridgeSend('XEE_LOG', { line: '全自动关注已离开自己的认证关注者页面，前往目标种子账号的关注者列表' });
+      setFollowAutomationStatusNotice('正在前往目标种子账号的关注者列表…', 12000);
+      await maybeStartFissionFlow(flow);
+      return;
+    }
+
+    const expectedSeed = validHandle(flow.phaseHandle);
+    if (flow.phase === 'seed-page' && expectedSeed && expectedSeed !== seed) {
+      // 当前页面不是流程记录的目标种子页：明确报错并离开，不在错误页面滚动。
+      flow.phase = 'idle';
+      flow.phaseHandle = '';
+      flow.phaseStartedAt = 0;
+      flow.seedEnteredAt = 0;
+      flow.nextAllowedAt = Date.now() + jitterDelay(1200);
+      saveFollowFlow(flow);
+      bridgeSend('XEE_LOG', { line: `全自动关注目标种子为 @${expectedSeed}，当前页面 @${seed} 不匹配，已停止在当前页扫描` });
+      setFollowAutomationStatusNotice(`当前页面不是目标种子 @${expectedSeed} 的关注者列表，正在重新前往…`, 8000);
+      returnToFollowQueue(flow);
+      return;
+    }
+
+    {
       const seedProfile = await fetchFollowProfile(seed).catch(() => null);
       const seedEvaluation = seedProfile && evaluateFollowCandidate(seedProfile);
       if (!seedEvaluation?.ok) {
@@ -6678,28 +6721,23 @@
     if (!pageAutomation.autoFollowFull) return false;
     if (followCooldownRemainingMs() > 0) return false;
     if (Date.now() < Number(flow.nextAllowedAt || 0)) return false;
-    if (seedFollowersPageHandle()) return false;
+    const currentSeedPage = seedFollowersPageHandle();
+    // 已在目标种子的关注者页时由 processFissionFollowFlow 处理；停在自己的
+    // 认证关注者页时必须继续选目标并导航离开，不能原地滚动。
+    if (currentSeedPage && !isOwnSeedPageHandle(currentSeedPage)) return false;
 
-    const own = validHandle(currentUserHandle());
-    let pool = flow.seeds.map((seed) => validHandle(seed)).filter((handle) =>
-      handle && handle !== own && !flow.failedSeeds.includes(handle));
+    // 自己账号永不作为裂变种子（旧版本残留的自己种子一并清掉）。
+    flow.seeds = flow.seeds.filter((handle) => !isOwnSeedPageHandle(handle));
+    const pool = flow.seeds.map((seed) => validHandle(seed)).filter((handle) =>
+      handle && !isOwnSeedPageHandle(handle) && !flow.failedSeeds.includes(handle));
     if (!pool.length) {
-      // The current account may be used once as an initial discovery source,
-      // but never re-enters the recurring seed pool after its page is exhausted.
-      if (own && !flow.seeds.includes(own)) {
-        flow.seeds.push(own);
-        pool = [own];
-      } else if (own && flow.seeds.includes(own) && !flow.failedSeeds.includes(own)) {
-        pool = [own];
-      }
-      // Once the personal bootstrap and every discovered creator seed are
-      // exhausted, fall back to a fresh user search instead of replaying them.
-      if (!pool.length) return startFollowDiscoverySearch(flow);
+      // 没有目标种子时走搜索发现新种子，绝不回退到自己的关注者列表。
+      return startFollowDiscoverySearch(flow);
     }
 
     const seed = validHandle(pool[Math.floor(Math.random() * pool.length)]);
     if (!seed) return false;
-    if (seed !== own) {
+    {
       const seedProfile = await fetchFollowProfile(seed).catch(() => null);
       const seedEvaluation = seedProfile && evaluateFollowCandidate(seedProfile);
       if (!seedEvaluation?.ok) {
@@ -8072,11 +8110,14 @@
       if (!shouldSkipFollowHumanPause() && await maybeHumanIdleBreak()) {
         return { worked: false, state: 'waiting' };
       }
-      if (seedFollowersPageHandle()
+      const seedPage = seedFollowersPageHandle();
+      if ((seedPage && !isOwnSeedPageHandle(seedPage))
         || (isFollowUserSearchPage() && flow.phase === 'discover-search')) {
         await processFissionFollowFlow(flow);
         return { worked: true, state: 'idle' };
       }
+      // 停在自己的认证关注者页时走 maybeStart 选目标种子/搜索并导航离开，
+      // 不进入 processFission 在自己页面滚动。
       const started = await maybeStartFissionFlow(flow);
       return { worked: Boolean(started), state: started ? 'idle' : 'waiting' };
     }
