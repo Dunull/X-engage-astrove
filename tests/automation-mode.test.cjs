@@ -22,8 +22,7 @@ test('keyboard shortcuts are removed', () => {
   for (const name of ['background.js', 'bridge.js', 'popup.html', 'README.md']) {
     assert.doesNotMatch(read(name), /Alt\+Shift|键盘快捷键|onCommand/, name);
   }
-  // Popup "处理当前帖子" button still works via XEE_COMMAND.
-  assert.match(read('bridge.js'), /run-active-post/);
+  assert.doesNotMatch(read('bridge.js'), /run-active-post/);
 });
 
 test('{max} prompt variable is configurable', () => {
@@ -68,4 +67,10 @@ test('one-click relation ops and full automations are mutually exclusive', () =>
   assert.match(bg, /status\.unfollowNonBlueV = false;\s+status\.followBlueFollowers = false;/);
   assert.match(read('content.js'), /与一键取关\/回关互斥/);
   assert.match(read('popup.js'), /已自动停止/);
+});
+
+test('quick actions removed, brand title/icon opens X', () => {
+  assert.doesNotMatch(read('popup.html'), /快捷操作|处理当前帖子|id="open-x"|id="run-current"/);
+  assert.match(read('popup.html'), /id="open-x-brand"/);
+  assert.match(read('popup.js'), /open-x-brand.*x\.com\/home/s);
 });

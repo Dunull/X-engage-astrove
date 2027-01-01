@@ -9,8 +9,10 @@
 <body>
   <main class="app-shell">
     <header class="app-header">
-      <div class="brand-mark" aria-hidden="true">✦</div>
-      <div class="brand-copy"><h1>X-Engaga <span>ASTROVE</span></h1></div>
+      <button class="brand-link" id="open-x-brand" type="button" title="打开 X" aria-label="打开 X">
+        <span class="brand-mark" aria-hidden="true">✦</span>
+        <span class="brand-copy"><h1>X-Engaga <span>ASTROVE</span></h1></span>
+      </button>
       <div class="header-status" id="page-status"><i></i><span>读取中</span></div>
     </header>
 
@@ -44,13 +46,6 @@
         <div class="control-row">
           <div><strong>一键回关蓝 V 粉丝</strong></div>
           <button class="button button-secondary page-automation-toggle" id="follow-blue-followers" type="button" aria-label="当前标签页一键回关蓝 V 粉丝" aria-pressed="false" disabled>启用</button>
-        </div>
-      </section>
-      <section class="settings-card overview-shortcuts" aria-label="快捷操作">
-        <span class="card-title">快捷操作</span>
-        <div class="button-row automation-actions">
-          <button class="button button-primary" id="open-x">打开 X</button>
-          <button class="button button-secondary" id="run-current">处理当前帖子</button>
         </div>
       </section>
       <div class="test-result" id="overview-feedback" hidden></div>

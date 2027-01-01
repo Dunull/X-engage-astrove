@@ -631,8 +631,6 @@
         followCooldownUntil = Math.max(followCooldownUntil, Number(message.followCooldownUntil) || 0);
       }
       if (resolve) resolve(message);
-    } else if (message.type === 'XEE_COMMAND') {
-      handleCommand(message.command);
     }
   });
 
@@ -8736,32 +8734,6 @@
     }
     refreshStatus();
     updateAutomationStatus();
-  }
-
-  // 手动处理与自动化共用页面锁（owner='manual'）：自动化运行时手动提示
-  // 稍候，手动运行时自动化不抢页面；手动卡住同样有看门狗回收。
-  async function runActivePost() {
-    const generation = tryAcquireAutomationLock('manual');
-    if (!generation) { showToast('正在处理其他帖子，请稍候', 'info'); return; }
-    try {
-      const active = document.activeElement?.closest?.('article[data-testid="tweet"], article');
-      const article = active && isVisible(active) ? active : topLevelArticles().find(isVisible);
-      if (!article) { showToast('当前页面没有可操作的帖子', 'error'); return; }
-      const id = getTweetId(article);
-      if (!id) { showToast('无法识别当前帖子', 'error'); return; }
-      if (isOwnPost(article)) { showToast('已跳过自己的帖子', 'info'); return; }
-      try {
-        const drafted = await runActivePostDraft(article, id);
-        showToast(drafted ? '已处理当前帖子；回复只写入草稿，不会自动发送' : '当前帖子已跳过或未生成草稿', drafted ? 'success' : 'info');
-      } catch (e) { showToast(e.message || '处理失败', 'error'); }
-    } finally {
-      releaseAutomationLock('manual', generation);
-      safeUpdateAutomationStatus();
-    }
-  }
-
-  function handleCommand(command) {
-    if (command === 'run-active-post') runActivePost();
   }
 
   // --- Observer / init ----------------------------------------------------

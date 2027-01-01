@@ -833,20 +833,15 @@ ext.storage?.onChanged?.addListener((changes, area) => {
   renderFollowCooldown();
 });
 
-$('open-x').addEventListener('click', async () => {
-  await ext.tabs.create({ url: 'https://x.com/home' });
+$('open-x-brand').addEventListener('click', async () => {
+  const tab = await activeTab();
+  if (isXPage(tab) && tab.id) {
+    await ext.tabs.update(tab.id, { active: true });
+    if (tab.windowId) await ext.windows.update(tab.windowId, { focused: true }).catch(() => {});
+  } else {
+    await ext.tabs.create({ url: 'https://x.com/home' });
+  }
   window.close();
-});
-$('run-current').addEventListener('click', async () => {
-  try {
-    const tab = await activeTab();
-    if (!tab?.id || !/^https:\/\/(?:www\.)?(?:x\.com|pro\.x\.com)\//i.test(tab.url || '')) {
-      showOverviewFeedback('请先打开 X 时间线，再处理当前帖子', 'error');
-      return;
-    }
-    await ext.tabs.sendMessage(tab.id, { type: 'XEE_COMMAND', command: 'run-active-post' });
-    showOverviewFeedback('已发送处理指令；回复内容只会写入草稿', 'success');
-  } catch (e) { showOverviewFeedback(e.message || '无法连接 X 页面', 'error'); }
 });
 
 $('view-logs').addEventListener('click', async () => {

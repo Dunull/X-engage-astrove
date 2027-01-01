@@ -120,10 +120,6 @@
         .catch((e) => sendResponse({ ok: false, error: e.message || String(e) }));
       return true;
     }
-    if (msg?.type === 'XEE_COMMAND' && msg.command === 'run-active-post') {
-      postToMain({ type: 'XEE_COMMAND', command: msg.command });
-      return false;
-    }
     if (msg?.type === 'XEE_POPUP_TEST_GROK') {
       const requestId = msg.requestId || `test-${Date.now()}`;
       let finished = false;

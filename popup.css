@@ -397,3 +397,6 @@ input:focus,textarea:focus,select:focus{border-color:#c9a3e8;box-shadow:0 0 0 3p
 .range-input input{appearance:textfield;-moz-appearance:textfield}
 .range-input input::-webkit-outer-spin-button,.range-input input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 .range-field .range-hint{display:block}
+
+.brand-link{display:flex;align-items:center;gap:11px;padding:0;border:0;background:none;cursor:pointer;text-align:left;font:inherit;color:inherit}
+.brand-link:hover .brand-copy h1{text-decoration:underline;text-underline-offset:3px}
