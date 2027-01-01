@@ -370,7 +370,9 @@
 
   function automationPageOccupiedBy(feature, now = Date.now()) {
     if (feature !== 'relation' && relationOccupiesPage(now)) return 'relation';
-    if (feature === 'reply' && followOccupiesPage(now)) return 'follow';
+    // 已开始的回复（尤其 returning 返回时间线阶段）优先收尾，
+    // 不能被关注占用反挡，否则两边互等死锁。
+    if (feature === 'reply' && followOccupiesPage(now) && !replyOccupiesPage(now)) return 'follow';
     if (feature !== 'reply' && replyOccupiesPage(now)) return 'reply';
     return '';
   }

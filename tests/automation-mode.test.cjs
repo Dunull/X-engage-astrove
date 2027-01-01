@@ -127,3 +127,8 @@ test('plain badge inline transparent and tabs permission for reload', () => {
   assert.match(read('content.js'), /badge\.dataset\.style === 'plain'[\s\S]*?background', 'transparent', 'important'/);
   assert.match(read('manifest.json'), /"tabs"/);
 });
+
+test('in-progress reply is not blocked by follow occupation (no deadlock)', () => {
+  const src = read('content.js');
+  assert.match(src, /feature === 'reply' && followOccupiesPage\(now\) && !replyOccupiesPage\(now\)/);
+});
