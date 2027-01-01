@@ -760,6 +760,7 @@ async function togglePageAutomation(feature, button) {
     if (!isXPage(tab) || !tab.id) throw new Error('请先在当前标签页打开 X');
     await refreshPageAutomationStatus(tab);
     if (!pageAutomationAvailable) throw new Error('当前 X 页面尚未就绪，请刷新页面后重试');
+    const previousStatus = { ...pageAutomationStatus };
     const response = await ext.tabs.sendMessage(tab.id, { type: 'XEE_PAGE_AUTOMATION_TOGGLE', feature });
     if (!response?.ok) throw new Error(response?.error || `${label}操作失败`);
     if (pageAutomationTabId === tab.id) {
@@ -775,7 +776,11 @@ async function togglePageAutomation(feature, button) {
       const hint = pageAutomationStatus[feature] && PAGE_AUTOMATION_LIST_FEATURES.has(feature)
         ? '，请保持 X 页面打开'
         : '';
-      showOverviewFeedback(`${label}已在当前标签页${action}${hint}`, 'success');
+      const stopped = Object.keys(PAGE_AUTOMATION_LABELS)
+        .filter((key) => key !== feature && previousStatus[key] && !pageAutomationStatus[key])
+        .map((key) => PAGE_AUTOMATION_LABELS[key]);
+      const stoppedHint = stopped.length ? `，已自动停止${stopped.join('、')}` : '';
+      showOverviewFeedback(`${label}已在当前标签页${action}${hint}${stoppedHint}`, 'success');
     }
   } catch (error) {
     showOverviewFeedback(error?.message || `${label}操作失败`, 'error');

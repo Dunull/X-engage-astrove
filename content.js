@@ -8443,6 +8443,12 @@
     }
     const blockedBy = automationPageOccupiedBy(feature, now);
     if (blockedBy) return settle(false, 'blocked', { blockedBy });
+    // 互斥兜底：旧状态若一键操作与全自动同时开启，一键操作优先，
+    // 全自动关注/回复等它关闭后再跑，不抢同一页面。
+    if (feature !== 'relation' && activeRelationFeature()
+      && (pageAutomation.autoFollowFull || pageAutomation.autoReplyFull)) {
+      return settle(false, 'blocked', { blockedBy: 'relation', reason: '与一键取关/回关互斥' });
+    }
 
     if (feature === 'relation') {
       const flow = readRelationFlow();

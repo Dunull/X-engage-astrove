@@ -385,7 +385,8 @@ input:focus,textarea:focus,select:focus{border-color:#c9a3e8;box-shadow:0 0 0 3p
 :root[data-theme="dark"] .header-status{border-color:#453656;background:rgba(40,32,49,.8)}
 
 /* 随机真人节奏范围输入：下限 ~ 上限，单位符号固定在输入框内不可编辑 */
-.range-grid{grid-template-columns:1fr 1fr;gap:6px 10px}
+.range-grid{grid-template-columns:1fr;gap:2px}
+.range-hint{color:#9a8fa5;font-size:var(--xee-font-size-9px,10.8px);font-weight:450;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .range-field{margin:5px 0}
 .range-pair{display:flex;align-items:center;gap:5px;min-width:0}
 .range-input{position:relative;flex:1;min-width:0}
@@ -395,3 +396,4 @@ input:focus,textarea:focus,select:focus{border-color:#c9a3e8;box-shadow:0 0 0 3p
 :root[data-theme="dark"] .range-unit,:root[data-theme="dark"] .range-wave{color:#8d7fa0}
 .range-input input{appearance:textfield;-moz-appearance:textfield}
 .range-input input::-webkit-outer-spin-button,.range-input input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.range-field .range-hint{display:block}

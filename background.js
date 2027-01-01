@@ -311,6 +311,13 @@ async function handlePageAutomationRequest(message, sender) {
     const allStates = stored[PAGE_AUTOMATION_STORAGE_KEY] || {};
     const tabKey = String(tabId);
     const status = { ...PAGE_AUTOMATION_DEFAULTS, ...(allStates[tabKey] || {}) };
+    if (action === 'get' && (status.unfollowNonBlueV || status.followBlueFollowers)
+      && (status.autoFollowFull || status.autoReplyFull)) {
+      status.autoFollowFull = false;
+      status.autoReplyFull = false;
+      allStates[tabKey] = status;
+      await ext.storage.session.set({ [PAGE_AUTOMATION_STORAGE_KEY]: allStates });
+    }
     if (action === 'stop') {
       status[feature] = false;
       if (!Object.values(status).some(Boolean)) delete allStates[tabKey];
@@ -321,9 +328,18 @@ async function handlePageAutomationRequest(message, sender) {
     if (action === 'toggle') {
       const nextValue = !status[feature];
       status[feature] = nextValue;
-      // 「一键取关」与「一键回关」共用同一套页面队列，同一时间只允许启用其中一个。
+      // 互斥：一键取关/一键回关共用同一套页面队列，只允许启用其中一个；
+      // 且与全自动关注、全自动回复互斥，不能同时启动——开启一方自动停止另一方。
       const relationPair = { unfollowNonBlueV: 'followBlueFollowers', followBlueFollowers: 'unfollowNonBlueV' };
-      if (nextValue && relationPair[feature]) status[relationPair[feature]] = false;
+      if (nextValue && relationPair[feature]) {
+        status[relationPair[feature]] = false;
+        status.autoFollowFull = false;
+        status.autoReplyFull = false;
+      }
+      if (nextValue && (feature === 'autoFollowFull' || feature === 'autoReplyFull')) {
+        status.unfollowNonBlueV = false;
+        status.followBlueFollowers = false;
+      }
       if (!Object.values(status).some(Boolean)) delete allStates[tabKey];
       else allStates[tabKey] = status;
       await ext.storage.session.set({ [PAGE_AUTOMATION_STORAGE_KEY]: allStates });

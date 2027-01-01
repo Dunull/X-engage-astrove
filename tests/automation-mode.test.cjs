@@ -54,3 +54,18 @@ test('human rhythm ranges use wave layout with in-input units, version 1.2', () 
   assert.match(read('popup.css'), /\.range-unit\{[^}]*pointer-events:none/);
   assert.equal(JSON.parse(read('manifest.json')).version, '1.2');
 });
+
+test('human rhythm ranges one per row with one-line hints', () => {
+  const html = read('popup.html');
+  assert.equal((html.match(/range-hint/g) || []).length, 7);
+  assert.match(read('popup.css'), /\.range-grid\{grid-template-columns:1fr;/);
+  assert.match(read('popup.css'), /\.range-hint\{[^}]*white-space:nowrap/);
+});
+
+test('one-click relation ops and full automations are mutually exclusive', () => {
+  const bg = read('background.js');
+  assert.match(bg, /status\.autoFollowFull = false;\s+status\.autoReplyFull = false;/);
+  assert.match(bg, /status\.unfollowNonBlueV = false;\s+status\.followBlueFollowers = false;/);
+  assert.match(read('content.js'), /与一键取关\/回关互斥/);
+  assert.match(read('popup.js'), /已自动停止/);
+});
