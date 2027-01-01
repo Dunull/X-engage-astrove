@@ -116,3 +116,9 @@ test('badge icon toggle and 10 icon styles as symbol-only radio options', () => 
   assert.match(content, /badgeIconEnabled: true/);
   assert.match(read('styles.css'), /data-icon-style="off"/);
 });
+
+test('extension update reloads X tabs so new settings apply', () => {
+  const bg = read('background.js');
+  assert.match(bg, /runtime\.onInstalled\.addListener/);
+  assert.match(bg, /tabs\.reload\(tab\.id\)/);
+});

@@ -4,6 +4,17 @@
 
 const ext = typeof browser !== 'undefined' ? browser : chrome;
 
+// 扩展更新/重新加载后，旧 X 页面里的内容脚本还是旧版（新设置不生效），自动刷新 X 标签页。
+try {
+  ext.runtime.onInstalled.addListener(async (details) => {
+    if (details.reason !== 'update') return;
+    try {
+      const tabs = await ext.tabs.query({ url: ['https://x.com/*', 'https://pro.x.com/*'] });
+      for (const tab of tabs) if (tab.id != null) ext.tabs.reload(tab.id);
+    } catch { /* 无 tabs 权限时静默，用户手动刷新即可 */ }
+  });
+} catch { /* 忽略 */ }
+
 const DEFAULT_SETTINGS = {
   trendingThreshold: 1000,
   viralThreshold: 10000,
