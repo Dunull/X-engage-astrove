@@ -689,5 +689,5 @@ html[data-xee-theme="dark"] .xee-relation-highlight { outline-color: #a58ae8 !im
 .xee-heat-badge[data-icon-style="text"] .xee-heat-recent::before{font-weight:900}
 
 /* 纯文字：无边框、无背景、无下划线，只有等级色文字 */
-.xee-heat-badge[data-style="plain"] .xee-heat-metric{background:transparent !important;border:0 !important;box-shadow:none !important;color:var(--xee-tier-dark) !important;padding:1px 2px}
-.xee-heat-badge[data-style="plain"] .xee-rate-tag{background:transparent !important;border:0 !important;padding:1px 2px}
+.xee-heat-badge[data-style="plain"],.xee-heat-badge[data-style="plain"] .xee-heat-metric{background:transparent !important;background-color:transparent !important;background-image:none !important;border:0 !important;box-shadow:none !important;color:var(--xee-tier-dark) !important;padding:1px 2px}
+.xee-heat-badge[data-style="plain"] .xee-rate-tag{background:transparent !important;background-color:transparent !important;background-image:none !important;border:0 !important;padding:1px 2px}
