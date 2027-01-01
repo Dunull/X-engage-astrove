@@ -451,3 +451,8 @@ input:focus,textarea:focus,select:focus{border-color:#c9a3e8;box-shadow:0 0 0 3p
 #tab-badges .field>span,#tab-badges .control-row strong,#tab-badges .section-subtitle{font-size:12px;font-weight:500}
 .automation-card .follow-fields{grid-template-columns:1fr}
 #badge-icon-options{grid-template-columns:repeat(2,1fr)}
+.card-title{font-size:15px;font-weight:800}
+.settings-card .field>span,.settings-card .control-row strong,.section-subtitle{font-size:12px;font-weight:500}
+.feature-head strong{font-size:17px;font-weight:900}
+.settings-card .field{align-items:center}
+.settings-card .field>span{padding-top:0}
