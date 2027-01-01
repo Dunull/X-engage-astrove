@@ -450,3 +450,4 @@ input:focus,textarea:focus,select:focus{border-color:#c9a3e8;box-shadow:0 0 0 3p
 #tab-badges .card-title{font-size:15px;font-weight:800}
 #tab-badges .field>span,#tab-badges .control-row strong,#tab-badges .section-subtitle{font-size:12px;font-weight:500}
 .automation-card .follow-fields{grid-template-columns:1fr}
+#badge-icon-options{grid-template-columns:repeat(2,1fr)}
