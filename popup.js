@@ -8,6 +8,8 @@ const DEFAULTS = {
   highRetweetRate: 0.5,
   highLikeRate: 3,
   badgeStyle: 'pill-solid',
+  badgeIconEnabled: true,
+  badgeIconStyle: 'emoji',
   aiProvider: 'gemini',
   aiModel: 'gemini-3.5-flash-lite',
   aiBaseUrl: 'https://api.openai.com/v1',
@@ -309,6 +311,28 @@ function renderBadgeStyleOptions(selected) {
   }
 }
 
+const BADGE_ICON_STYLES = ['emoji', 'symbol', 'arrow', 'dot', 'spark', 'text'];
+const BADGE_ICON_LABELS = { emoji: '表情图标', symbol: '符号图标', arrow: '箭头图标', dot: '圆点图标', spark: '火花图标', text: '文字图标' };
+const BADGE_ICON_SAMPLES = {
+  emoji: '🥀 🔥 🚀 🌱', symbol: '▽ ★ ▲ ●', arrow: '↘ ⇈ ↗ →',
+  dot: '● ● ● ●', spark: '❄ 🔥 ⚡ ✨', text: '停 爆 涨 稳',
+};
+function renderBadgeIconOptions(selected) {
+  const host = $('badge-icon-options');
+  if (!host) return;
+  host.innerHTML = BADGE_ICON_STYLES.map((style) => `
+    <label class="badge-style-option">
+      <input type="radio" name="badge-icon-style" id="badge-icon-${style}" value="${style}"${style === selected ? ' checked' : ''}>
+      <span class="badge-style-name">${BADGE_ICON_LABELS[style]}</span>
+      <span class="badge-preview-chip" style="${BADGE_PREVIEW_CSS['pill-solid']}">${BADGE_ICON_SAMPLES[style].split(' ')[1]}近1.2万/h</span>
+      <span class="badge-icon-sample">${BADGE_ICON_SAMPLES[style]}</span>
+    </label>`).join('');
+  for (const input of host.querySelectorAll('input[name="badge-icon-style"]')) {
+    input.addEventListener('change', () => onSettingChanged(input.id, 'display', true));
+  }
+  host.classList.toggle('is-disabled', !$('badge-icon-enabled').checked);
+}
+
 function setValue(id, value) {
   const element = $(id);
   if (!element) return;
@@ -389,6 +413,8 @@ function fillForm() {
   setValue('high-retweet-rate', settings.highRetweetRate);
   setValue('high-like-rate', settings.highLikeRate);
   renderBadgeStyleOptions(BADGE_STYLES.includes(settings.badgeStyle) ? settings.badgeStyle : 'pill-solid');
+  setValue('badge-icon-enabled', settings.badgeIconEnabled !== false);
+  renderBadgeIconOptions(BADGE_ICON_STYLES.includes(settings.badgeIconStyle) ? settings.badgeIconStyle : 'emoji');
   updateKeyState();
   renderTemplatePicker();
   updateProviderFields();
@@ -657,6 +683,8 @@ function buildBadgePatch() {
     highRetweetRate: percentValue('high-retweet-rate', 0.5),
     highLikeRate: percentValue('high-like-rate', 3),
     badgeStyle: document.querySelector('input[name="badge-style"]:checked')?.value || 'pill-solid',
+    badgeIconEnabled: $('badge-icon-enabled').checked,
+    badgeIconStyle: document.querySelector('input[name="badge-icon-style"]:checked')?.value || 'emoji',
   };
 }
 
@@ -747,6 +775,9 @@ function onSettingChanged(id, group, immediate) {
     feedback.hidden = true;
     feedback.textContent = '';
   }
+  if (id === 'badge-icon-enabled') {
+    $('badge-icon-options')?.classList.toggle('is-disabled', !$('badge-icon-enabled').checked);
+  }
   if (id === 'theme-mode') {
     settings.themeMode = $('theme-mode').value;
     applyPopupTheme(settings.themeMode);
@@ -766,7 +797,7 @@ function onSettingChanged(id, group, immediate) {
 const AUTO_SAVE_GROUPS = {
   ai: ['ai-provider', 'ai-model', 'ai-count', 'ai-max-chars', 'ai-base-url', 'ollama-url', 'ollama-model', 'ai-key', 'system-prompt', 'prompt-template', 'prompt-text', 'temporary-chat'],
   automation: ['auto-like', 'auto-draft', 'reply-language-mode', 'reply-post-language-auto', 'reply-post-language-en', 'reply-post-language-zh', 'reply-post-language-ja', 'reply-post-language-other', 'follow-region-zh', 'follow-region-ja', 'follow-region-en', 'daily-like-limit', 'daily-reply-limit', 'full-reply-per-run-limit', 'full-reply-exclude-blue', 'full-reply-exclude-text-only', 'full-reply-exclude-image-only', 'full-reply-exclude-mutual', 'own-handles', 'blocked-user-ids', 'enter-min', 'enter-max', 'after-reply-like-min', 'after-reply-like-max', 'humanize-actions', 'human-action-min', 'human-action-max', 'human-pause-min', 'human-pause-max', 'human-idle-min', 'human-idle-max', 'auto-follow', 'follow-max-followers', 'follow-max-following', 'follow-min-ratio', 'follow-interval', 'follow-cooldown-min', 'follow-cooldown-max', 'unfollow-max-per-run'],
-  display: ['theme-mode', 'font-scale', 'leaderboard-enabled', 'leaderboard-count', 'stalled-threshold', 'trending-threshold', 'viral-threshold', 'high-reply-rate', 'high-retweet-rate', 'high-like-rate'],
+  display: ['theme-mode', 'font-scale', 'leaderboard-enabled', 'leaderboard-count', 'stalled-threshold', 'trending-threshold', 'viral-threshold', 'high-reply-rate', 'high-retweet-rate', 'high-like-rate', 'badge-icon-enabled'],
 };
 
 for (const [group, ids] of Object.entries(AUTO_SAVE_GROUPS)) {

@@ -13,6 +13,8 @@
     highRetweetRate: 0.5,
     highLikeRate: 3,
     badgeStyle: 'pill-solid',
+  badgeIconEnabled: true,
+  badgeIconStyle: 'emoji',
     aiProvider: 'gemini',
     aiModel: 'gemini-3.5-flash-lite',
     aiBaseUrl: 'https://api.openai.com/v1',
@@ -1648,6 +1650,20 @@
     return tier === 'viral' ? 'red' : tier === 'trending' ? 'orange' : tier === 'wilted' ? 'wilted' : 'green';
   }
 
+  const BADGE_ICON_SETS = {
+    emoji: { wilted: '🥀', viral: '🔥', trending: '🚀', normal: '🌱' },
+    symbol: { wilted: '▽', viral: '★', trending: '▲', normal: '●' },
+    arrow: { wilted: '↘', viral: '⇈', trending: '↗', normal: '→' },
+    dot: { wilted: '●', viral: '●', trending: '●', normal: '●' },
+    spark: { wilted: '❄', viral: '🔥', trending: '⚡', normal: '✨' },
+    text: { wilted: '停', viral: '爆', trending: '涨', normal: '稳' },
+  };
+  function badgeIconFor(tier) {
+    if (settings.badgeIconEnabled === false) return '';
+    const set = BADGE_ICON_SETS[settings.badgeIconStyle] || BADGE_ICON_SETS.emoji;
+    return set[tier] || set.normal;
+  }
+
   function tierFor(velocity) {
     const thresholds = tierThresholds();
     const parsedVelocity = Number(velocity);
@@ -1729,6 +1745,7 @@
       badge.setAttribute('role', 'status');
     }
     badge.className = 'xee-heat-badge';
+    badge.dataset.iconStyle = settings.badgeIconEnabled === false ? 'off' : (settings.badgeIconStyle || 'emoji');
     badge.dataset.style = ['pill-solid','outline','solid','gradient','glass','neon','terminal','ticket','stamp','bubble','underline','blackgold','candy'].includes(settings.badgeStyle) ? settings.badgeStyle : 'pill-solid';
     badge.replaceChildren();
 
@@ -1764,7 +1781,7 @@
       : tier.tier === 'trending' ? 'orange'
         : tier.tier === 'wilted' ? 'wilted' : 'green';
     const recent = addMetric('recent', `近${formatCount(heat.velocity)}/h`, `xee-badge--${color}`);
-    recent.dataset.prefix = tier.icon;
+    recent.dataset.prefix = badgeIconFor(tier.tier);
     recent.dataset.tier = tier.tier;
     addMetric('average', `均${formatCount(heat.averageVelocity)}/h`, `xee-badge--${tierColorFor(heat.averageVelocity)}`);
 
@@ -2772,7 +2789,7 @@
       const tierIcon = document.createElement('span');
       tierIcon.className = 'xee-leaderboard-tier-icon';
       tierIcon.setAttribute('aria-hidden', 'true');
-      tierIcon.textContent = tier.icon;
+      tierIcon.textContent = badgeIconFor(tier.tier);
       const content = document.createElement('span');
       content.className = 'xee-leaderboard-copy';
       const author = document.createElement('span');

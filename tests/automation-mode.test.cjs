@@ -99,3 +99,15 @@ test('badge styles: colorful kept, old two removed, 12 new styles as radio chips
   // Solid must win over dark-theme translucent tier overrides.
   assert.match(css, /data-style="solid"[^}]*background:var\(--xee-tier\) !important/);
 });
+
+test('badge icon toggle and 6 icon styles as radio options', () => {
+  assert.match(read('popup.html'), /id="badge-icon-enabled"/);
+  assert.match(read('popup.html'), /id="badge-icon-options"/);
+  assert.match(read('popup.js'), /name="badge-icon-style"/);
+  const content = read('content.js');
+  for (const style of ['emoji','symbol','arrow','dot','spark','text']) {
+    assert.match(content, new RegExp(`${style}: \\{ wilted:`), style);
+  }
+  assert.match(content, /badgeIconEnabled: true/);
+  assert.match(read('styles.css'), /data-icon-style="off"/);
+});

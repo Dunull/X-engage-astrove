@@ -12,6 +12,8 @@ const DEFAULT_SETTINGS = {
   highRetweetRate: 0.5,
   highLikeRate: 3,
   badgeStyle: 'pill-solid',
+  badgeIconEnabled: true,
+  badgeIconStyle: 'emoji',
   aiProvider: 'gemini',
   aiModel: 'gemini-3.5-flash-lite',
   aiBaseUrl: 'https://api.openai.com/v1',
