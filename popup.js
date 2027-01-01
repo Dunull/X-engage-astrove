@@ -15,23 +15,21 @@ const DEFAULTS = {
   aiBaseUrl: 'https://api.openai.com/v1',
   aiOllamaUrl: 'http://127.0.0.1:11434/api/generate',
   aiOllamaModel: 'qwen2.5:3b',
-  aiSysPrompt: 'あなたはSNSを利用する普通のユーザーです。自然で親しみやすい日本語の返信を一文だけ作成してください。返信本文のみを出力し、最大{max}文字、引用符・絵文字・ハッシュタグ・文末の句点は使わないでください。',
+  aiSysPrompt: 'あなたはSNSを利用する普通のユーザーです。自然で親しみやすい日本語の返信を一文だけ作成してください。返信本文のみを出力し、長さは自然に任せ、引用符・絵文字・ハッシュタグ・文末の句点は使わないでください。',
   aiPromptTemplates: [
     { id: 'default', name: '默认评论', prompt: '[推文内容]\n\n为我生成针对该推文的{count}条评论，每条评论用代码块包裹' },
-    { id: 'short', name: '随口短评', prompt: '[推文内容]\n\n只抓帖子里最有感觉的一个点，像刷到随手回一句：口语、带语气词、可以省略和倒装，不要复述帖子内容，不要升华总结。日文可自然带〜、笑、草之类但别堆砌，中文就像跟朋友随口吐槽。每条单独放在一个代码块中，不要编号、不要解释；{count}条角度互不重复，每条{max}字以内，句末不加句号，不加话题标签，表情最多1个且不要每条都加。像真人随手打的，不要翻译腔、不要AI总结腔。' },
-    { id: 'friendly', name: '共鸣互动', prompt: '[推文内容]\n\n先接住对方的情绪或处境，再补一句自己的感受，结尾可以自然抛一个小问题引对方回复。不要客服式安慰，不要说教，不要空喊加油。每条单独放在一个代码块中，不要编号、不要解释；{count}条角度互不重复，每条{max}字以内，句末不加句号，不加话题标签，表情最多1个且不要每条都加。像真人随手打的，不要翻译腔、不要AI总结腔。' },
-    { id: 'question', name: '观点站队', prompt: '[推文内容]\n\n明确选边表态：一句观点加一句具体理由或反问，落到帖子里的具体画面或机制上，不要空喊，不要两边讨好。语气可以有点狠，但不骂人、不攻击群体、不编造帖子里没有的事实。每条单独放在一个代码块中，不要编号、不要解释；{count}条角度互不重复，每条{max}字以内，句末不加句号，不加话题标签，表情最多1个且不要每条都加。像真人随手打的，不要翻译腔、不要AI总结腔。' },
-    { id: 'tsukkomi', name: '吐槽玩梗', prompt: '[推文内容]\n\n抓帖子里最离谱或最好笑的一个细节吐槽，用类比、夸张或反差制造笑点，梗要一读就懂，不要解释笑点，不要硬凑谐音梗，不要复述事件经过。每条单独放在一个代码块中，不要编号、不要解释；{count}条角度互不重复，每条{max}字以内，句末不加句号，不加话题标签，表情最多1个且不要每条都加。像真人随手打的，不要翻译腔、不要AI总结腔。' },
-    { id: 'daily', name: '日常生活感', prompt: '[推文内容]\n\n像普通女生日常刷到随手回的：带一点生活气息，只用和帖子相关的日常细节（吃喝、天气、通勤、花钱、恋爱日常等），句子连着写、少空行，结尾用语气词或小表情自然收住。每条单独放在一个代码块中，不要编号、不要解释；{count}条角度互不重复，每条{max}字以内，句末不加句号，不加话题标签，表情最多1个且不要每条都加。像真人随手打的，不要翻译腔、不要AI总结腔。' },
-    { id: 'news', name: '新闻吃瓜点评', prompt: '[推文内容]\n\n适合事故、社会、娱乐新闻帖：先点出帖子里最关键的具体事实，再给一句自己的观点，观点落到责任、机制或人性上。不要复述新闻稿，不要把未证实的说法写成事实，不要只罗列事实没有观点。每条单独放在一个代码块中，不要编号、不要解释；{count}条角度互不重复，每条{max}字以内，句末不加句号，不加话题标签，表情最多1个且不要每条都加。像真人随手打的，不要翻译腔、不要AI总结腔。' },
+    { id: 'short', name: '随口短评', prompt: '[推文内容]\n\n只抓帖子里最有感觉的一个点，像刷到随手回一句：口语、带语气词、可以省略和倒装，不要复述帖子内容，不要升华总结。日文可自然带〜、笑、草之类但别堆砌，中文就像跟朋友随口吐槽。每条单独放在一个代码块中，不要编号、不要解释；{count}条角度互不重复，每条长度自然、由你决定，句末不加句号，不加话题标签，表情最多1个且不要每条都加。像真人随手打的，不要翻译腔、不要AI总结腔。' },
+    { id: 'friendly', name: '共鸣互动', prompt: '[推文内容]\n\n先接住对方的情绪或处境，再补一句自己的感受，结尾可以自然抛一个小问题引对方回复。不要客服式安慰，不要说教，不要空喊加油。每条单独放在一个代码块中，不要编号、不要解释；{count}条角度互不重复，每条长度自然、由你决定，句末不加句号，不加话题标签，表情最多1个且不要每条都加。像真人随手打的，不要翻译腔、不要AI总结腔。' },
+    { id: 'question', name: '观点站队', prompt: '[推文内容]\n\n明确选边表态：一句观点加一句具体理由或反问，落到帖子里的具体画面或机制上，不要空喊，不要两边讨好。语气可以有点狠，但不骂人、不攻击群体、不编造帖子里没有的事实。每条单独放在一个代码块中，不要编号、不要解释；{count}条角度互不重复，每条长度自然、由你决定，句末不加句号，不加话题标签，表情最多1个且不要每条都加。像真人随手打的，不要翻译腔、不要AI总结腔。' },
+    { id: 'tsukkomi', name: '吐槽玩梗', prompt: '[推文内容]\n\n抓帖子里最离谱或最好笑的一个细节吐槽，用类比、夸张或反差制造笑点，梗要一读就懂，不要解释笑点，不要硬凑谐音梗，不要复述事件经过。每条单独放在一个代码块中，不要编号、不要解释；{count}条角度互不重复，每条长度自然、由你决定，句末不加句号，不加话题标签，表情最多1个且不要每条都加。像真人随手打的，不要翻译腔、不要AI总结腔。' },
+    { id: 'daily', name: '日常生活感', prompt: '[推文内容]\n\n像普通女生日常刷到随手回的：带一点生活气息，只用和帖子相关的日常细节（吃喝、天气、通勤、花钱、恋爱日常等），句子连着写、少空行，结尾用语气词或小表情自然收住。每条单独放在一个代码块中，不要编号、不要解释；{count}条角度互不重复，每条长度自然、由你决定，句末不加句号，不加话题标签，表情最多1个且不要每条都加。像真人随手打的，不要翻译腔、不要AI总结腔。' },
+    { id: 'news', name: '新闻吃瓜点评', prompt: '[推文内容]\n\n适合事故、社会、娱乐新闻帖：先点出帖子里最关键的具体事实，再给一句自己的观点，观点落到责任、机制或人性上。不要复述新闻稿，不要把未证实的说法写成事实，不要只罗列事实没有观点。每条单独放在一个代码块中，不要编号、不要解释；{count}条角度互不重复，每条长度自然、由你决定，句末不加句号，不加话题标签，表情最多1个且不要每条都加。像真人随手打的，不要翻译腔、不要AI总结腔。' },
   ],
   aiSelectedPromptId: 'default',
   aiTemporaryChat: true,
   replyLanguageMode: 'ja',
   replyPostLanguage: ['zh', 'ja'],
   aiReplyCount: 5,
-  maxCharsMin: 30,
-  maxCharsMax: 80,
   uiFontScale: 1,
   autoLike: true,
   autoReplyDraft: false,
@@ -368,8 +366,6 @@ function fillForm() {
   setValue('ai-provider', settings.aiProvider);
   setValue('ai-model', settings.aiModel);
   setValue('ai-count', settings.aiReplyCount);
-  setValue('ai-max-chars-min', Math.max(1, Math.min(280, Number(settings.maxCharsMin) || 30)));
-  setValue('ai-max-chars-max', Math.max(1, Math.min(280, Number(settings.maxCharsMax) || 80)));
   setValue('ai-base-url', settings.aiBaseUrl);
   setValue('ollama-url', settings.aiOllamaUrl);
   setValue('ollama-model', settings.aiOllamaModel);
@@ -528,8 +524,6 @@ function buildAiPatch() {
     aiOllamaUrl: $('ollama-url').value.trim() || settings.aiOllamaUrl,
     aiOllamaModel: $('ollama-model').value.trim() || settings.aiOllamaModel,
     aiReplyCount: Math.max(1, Math.min(10, Number($('ai-count').value) || 5)),
-    maxCharsMin: Math.max(1, Math.min(280, Math.round(Number($('ai-max-chars-min').value) || 30))),
-    maxCharsMax: Math.max(1, Math.min(280, Math.round(Number($('ai-max-chars-max').value) || 80))),
     aiSysPrompt: $('system-prompt').value.trim() || DEFAULTS.aiSysPrompt,
     aiPromptTemplates: templateList,
     aiSelectedPromptId: selectedTemplateId,
@@ -758,8 +752,6 @@ const SETTING_TOOLTIPS = {
   'ai-provider': 'AI 回复的生成服务',
   'ai-model': '生成服务使用的模型名',
   'ai-count': '每次生成几个候选回复',
-  'ai-max-chars-min': '每条回复随机字数上限的下限',
-  'ai-max-chars-max': '每条回复随机字数上限的上限',
   'theme-mode': '面板颜色模式',
   'font-scale': '面板字体大小',
   'leaderboard-enabled': '在 X 页面显示本页热度榜',
@@ -876,7 +868,7 @@ function onSettingChanged(id, group, immediate) {
 }
 
 const AUTO_SAVE_GROUPS = {
-  ai: ['ai-provider', 'ai-model', 'ai-count', 'ai-max-chars-min', 'ai-max-chars-max', 'ai-base-url', 'ollama-url', 'ollama-model', 'ai-key', 'system-prompt', 'prompt-template', 'prompt-text', 'temporary-chat'],
+  ai: ['ai-provider', 'ai-model', 'ai-count', 'ai-base-url', 'ollama-url', 'ollama-model', 'ai-key', 'system-prompt', 'prompt-template', 'prompt-text', 'temporary-chat'],
   automation: ['auto-like', 'auto-draft', 'reply-language-mode', 'reply-post-language-auto', 'reply-post-language-en', 'reply-post-language-zh', 'reply-post-language-ja', 'follow-region-zh', 'follow-region-ja', 'follow-region-en', 'daily-like-limit', 'daily-reply-limit', 'full-reply-interval-min', 'full-reply-interval-max', 'full-reply-exclude-blue', 'full-reply-exclude-text-only', 'full-reply-exclude-image-only', 'full-reply-exclude-mutual', 'own-handles', 'blocked-user-ids', 'enter-min', 'enter-max', 'after-reply-like-min', 'after-reply-like-max', 'humanize-actions', 'human-action-min', 'human-action-max', 'human-pause-min', 'human-pause-max', 'human-idle-min', 'human-idle-max', 'auto-follow', 'follow-max-followers', 'follow-max-following', 'follow-min-ratio', 'follow-interval', 'follow-cooldown-min', 'follow-cooldown-max', 'unfollow-max-per-run', 'clean-reply-days-ago', 'clean-reply-daily-max', 'clean-reply-include-nested', 'clean-reply-interval-min', 'clean-reply-interval-max'],
   display: ['theme-mode', 'font-scale', 'leaderboard-enabled', 'leaderboard-count', 'stalled-threshold', 'trending-threshold', 'viral-threshold', 'high-reply-rate', 'high-retweet-rate', 'high-like-rate', 'badge-icon-enabled'],
 };

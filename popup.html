@@ -215,7 +215,6 @@
       <div class="field-grid">
         <label class="field"><span>模型</span><input id="ai-model" type="text" placeholder="gemini-3.5-flash-lite"></label>
         <label class="field"><span>候选数量</span><span class="range-input"><input id="ai-count" type="number" min="1" max="10" step="1"><span class="range-unit" aria-hidden="true">个</span></span></label>
-        <div class="field range-field"><span>回复字数</span><small class="range-hint">每条回复随机取这个范围内的字数上限</small><div class="range-pair"><span class="range-input"><input id="ai-max-chars-min" type="number" min="1" max="280" step="1" aria-label="回复字数下限"><span class="range-unit" aria-hidden="true">字</span></span><span class="range-wave" aria-hidden="true">~</span><span class="range-input"><input id="ai-max-chars-max" type="number" min="1" max="280" step="1" aria-label="回复字数上限"><span class="range-unit" aria-hidden="true">字</span></span></div></div>
       </div>
       <label class="field provider-openai"><span>兼容 API Base URL</span><input id="ai-base-url" type="url" placeholder="https://api.openai.com/v1"></label>
       <div class="provider-ollama"><label class="field"><span>Ollama API URL</span><input id="ollama-url" type="url" placeholder="http://127.0.0.1:11434/api/generate"></label><label class="field"><span>Ollama 模型</span><input id="ollama-model" type="text" placeholder="qwen2.5:3b"></label></div>
