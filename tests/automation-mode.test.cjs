@@ -48,7 +48,7 @@ test('reply templates redesigned except default, old defaults migrate', () => {
 test('human rhythm ranges use wave layout with in-input units, version 1.2', () => {
   const html = read('popup.html');
   assert.doesNotMatch(html, /最少|最短|最长|暂停秒数/);
-  assert.equal((html.match(/range-wave/g) || []).length, 7);
+  assert.equal((html.match(/range-wave/g) || []).length, 8);
   assert.equal((html.match(/range-unit/g) || []).length, 14);
   assert.match(read('popup.css'), /\.range-unit\{[^}]*pointer-events:none/);
   assert.equal(JSON.parse(read('manifest.json')).version, '1.2.1');
