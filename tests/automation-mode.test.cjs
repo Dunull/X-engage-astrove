@@ -48,15 +48,15 @@ test('reply templates redesigned except default, old defaults migrate', () => {
 test('human rhythm ranges use wave layout with in-input units, version 1.2', () => {
   const html = read('popup.html');
   assert.doesNotMatch(html, /最少|最短|最长|暂停秒数/);
-  assert.equal((html.match(/range-wave/g) || []).length, 8);
-  assert.equal((html.match(/range-unit/g) || []).length, 35);
+  assert.equal((html.match(/range-wave/g) || []).length, 9);
+  assert.equal((html.match(/range-unit/g) || []).length, 36);
   assert.match(read('popup.css'), /\.range-unit\{[^}]*pointer-events:none/);
   assert.equal(JSON.parse(read('manifest.json')).version, '1.2.1');
 });
 
 test('human rhythm ranges one per row with one-line hints', () => {
   const html = read('popup.html');
-  assert.equal((html.match(/range-hint/g) || []).length, 8);
+  assert.equal((html.match(/range-hint/g) || []).length, 9);
   assert.match(read('popup.css'), /\.range-grid\{grid-template-columns:1fr;/);
   assert.match(read('popup.css'), /\.range-hint\{[^}]*white-space:nowrap/);
 });
@@ -134,12 +134,12 @@ test('in-progress reply is not blocked by follow occupation (no deadlock)', () =
 });
 
 test('full reply per-minute rate limit wired end to end', () => {
-  assert.match(read('popup.html'), /id="full-reply-max-per-minute"/);
-  assert.match(read('popup.js'), /fullReplyMaxPerMinute: Math\.max\(1, Math\.min\(60/);
-  assert.match(read('background.js'), /fullReplyMaxPerMinute: 3/);
+  assert.match(read('popup.html'), /id="full-reply-interval-min"/);
+  assert.match(read('popup.js'), /fullReplyIntervalMinSec:/);
+  assert.match(read('background.js'), /fullReplyIntervalMinSec: 10/);
   const src = read('content.js');
   assert.match(src, /fullReplyRateLimitWaitMs/);
-  assert.match(src, /回复限速中（每分钟最多/);
+  assert.match(src, /回复间隔中/);
 });
 
 test('follow defaults 3500/3500/85/ja and clean replies wired', () => {
