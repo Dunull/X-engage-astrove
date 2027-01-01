@@ -945,7 +945,9 @@ async function refreshStatus() {
     const response = await sendMessage({ type: 'XEE_GET_STATUS' });
     if (!response?.ok) throw new Error(response?.error || '状态读取失败');
     const status = response.status || {};
-    $('reply-count').textContent = `${status.replyCount || 0} / ${status.draftCount || 0}`;
+    $('reply-count').textContent = String(status.replyCount || 0);
+    $('draft-count').textContent = String(status.draftCount || 0);
+    $('delete-count').textContent = String(status.deleteCount || 0);
     $('like-count').textContent = String(status.likeCount || 0);
     $('follow-count').textContent = String(status.followCount || 0);
     followCooldownUntil = Math.max(followCooldownUntil, Number(status.followCooldownUntil) || 0);

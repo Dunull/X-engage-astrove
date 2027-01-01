@@ -111,7 +111,7 @@ function todayKey() {
 }
 
 function createDailyRecord() {
-  return { date: todayKey(), replyCount: 0, draftCount: 0, likeCount: 0, followCount: 0, followedAccounts: [], done: {} };
+  return { date: todayKey(), replyCount: 0, draftCount: 0, likeCount: 0, followCount: 0, deleteCount: 0, followedAccounts: [], done: {} };
 }
 
 let dailyMutationQueue = Promise.resolve();
@@ -445,6 +445,7 @@ async function getStatus() {
     draftCount: daily.draftCount || 0,
     likeCount: daily.likeCount || 0,
     followCount: daily.followCount || 0,
+    deleteCount: daily.deleteCount || 0,
     followCooldownUntil: Math.max(0, Number(local.followCooldownUntil) || 0),
     doneCount: Object.keys(daily.done || {}).length,
     lastAiReq,
@@ -521,7 +522,7 @@ async function bumpDaily(kind, tweetId, targetId = '') {
   if (kind === 'follow') {
     if (!/^[A-Za-z0-9_]{1,15}$/.test(String(targetId || ''))) throw new Error('无效的关注用户');
   } else {
-    if (!['reply', 'draft', 'like'].includes(kind)) throw new Error('无效的每日计数类型');
+    if (!['reply', 'draft', 'like', 'delete'].includes(kind)) throw new Error('无效的每日计数类型');
     if (!validTweetId(tweetId)) throw new Error('无效的帖子 ID');
   }
   return queueDailyMutation(async () => {
@@ -530,6 +531,7 @@ async function bumpDaily(kind, tweetId, targetId = '') {
     if (kind === 'reply') d.replyCount = (d.replyCount || 0) + 1;
     if (kind === 'draft') d.draftCount = (d.draftCount || 0) + 1;
     if (kind === 'like') d.likeCount = (d.likeCount || 0) + 1;
+    if (kind === 'delete') d.deleteCount = (d.deleteCount || 0) + 1;
     if (kind === 'follow' && targetId) {
       const account = String(targetId).toLowerCase();
       const followedAccounts = Array.isArray(d.followedAccounts) ? d.followedAccounts : [];
