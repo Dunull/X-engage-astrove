@@ -456,3 +456,7 @@ input:focus,textarea:focus,select:focus{border-color:#c9a3e8;box-shadow:0 0 0 3p
 .feature-head strong{font-size:17px;font-weight:900}
 .settings-card .field{align-items:center}
 .settings-card .field>span{padding-top:0}
+.automation-card .follow-fields .field>span{font-size:12px;white-space:normal;overflow:visible}
+.settings-card .field{display:grid;grid-template-columns:1fr 1fr;align-items:center;column-gap:8px}
+.settings-card .field:has(>textarea){grid-template-columns:1fr}
+.settings-card .range-field{grid-template-columns:1fr 1fr}
