@@ -481,3 +481,5 @@ input:focus,textarea:focus,select:focus{border-color:#c9a3e8;box-shadow:0 0 0 3p
 .settings-card .field{grid-template-columns:29fr 71fr}
 .settings-card .range-field{grid-template-columns:29fr 71fr}
 .settings-card .field:has(>select+textarea){grid-template-columns:29fr 71fr}
+.control-row:has(>.switch){justify-content:flex-start;gap:12px}
+.control-row:has(>.switch)>div{flex:0 0 29%}
