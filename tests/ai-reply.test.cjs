@@ -86,7 +86,7 @@ test('reply defaults: exclusions all on, zh+ja post language, auto-like on', () 
 
 test('reply text is typed character by character, not pasted at once', () => {
   assert.match(source, /async function typeTextIntoReply/);
-  assert.match(source, /document\.execCommand\('insertText', false, typed\)/);
+  assert.match(source, /execCommand\('insertText', false, text\)/);
   assert.match(source, /typingDelayMs\(segment, segments\.length\)/);
   // Paste is only a fallback when typing was rejected before any character.
   assert.match(source, /typed === null|typed === false/);
@@ -118,5 +118,10 @@ test('typing aborts on focus loss or text blow-up', () => {
 });
 
 test('typing writes cumulative text to avoid DraftJS prefix duplication', () => {
-  assert.match(source, /typed \+= segment;[\s\S]*?execCommand\('insertText', false, typed\)/);
+  assert.match(source, /writeCumulative\(typed\)/);
+});
+
+test('typing clears prefilled mention and repairs each step', () => {
+  assert.match(source, /clearReplyEditor\(editable\);[\s\S]*?writeCumulative/);
+  assert.match(source, /normalizeReplyContent\(replyEditorText\(editable\)\) !== normalizeReplyContent\(typed\)/);
 });

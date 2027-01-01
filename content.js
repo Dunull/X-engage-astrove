@@ -3910,6 +3910,15 @@
     // X 的 DraftJS 编辑器逐字 insertText 会把已输入前缀重复插入
     // （如「牛肉牛看牛肉牛起…」），改为每步全选后写入累计文本，
     // 视觉上仍是逐字出现，但每一步都自校正、不会膨胀重复。
+    // 首次打开的回复框常带 @提及实体，直接覆盖会触发前缀重复；
+    // 先清空并等编辑器稳定，再开始逐字写入。
+    clearReplyEditor(editable);
+    await new Promise((resolve) => setTimeout(resolve, 140));
+    const writeCumulative = (text) => {
+      editable.focus();
+      selectReplyEditorContents(editable);
+      return document.execCommand('insertText', false, text);
+    };
     let typedAny = false;
     let typed = '';
     for (const segment of segments) {
@@ -3917,14 +3926,23 @@
       // 用户点走/切走焦点就立刻停，不再抢回焦点继续键入。
       if (typedAny && document.activeElement !== editable) return false;
       typed += segment;
-      editable.focus();
-      selectReplyEditorContents(editable);
-      const ok = document.execCommand('insertText', false, typed);
+      let ok = writeCumulative(typed);
       if (!ok && !typedAny) return null; // 编辑器拒绝输入，走粘贴兜底
       if (!ok) return false;
       typedAny = true;
+      // 每步校验：出现前缀重复就立刻全选重写本步累计文本修复。
+      if (normalizeReplyContent(replyEditorText(editable)) !== normalizeReplyContent(typed)) {
+        await new Promise((resolve) => setTimeout(resolve, 60));
+        ok = writeCumulative(typed);
+        if (!ok) return false;
+      }
       if (replyEditorText(editable).length > value.length + 8) return false;
       await new Promise((resolve) => setTimeout(resolve, typingDelayMs(segment, segments.length)));
+    }
+    if (!replyEditorMatches(editable, value)) {
+      // 收尾再修复一次全量文本，避免首次填入残留重复前缀。
+      writeCumulative(value);
+      await new Promise((resolve) => setTimeout(resolve, 80));
     }
     return replyEditorMatches(editable, value);
   }
