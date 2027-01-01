@@ -462,3 +462,7 @@ input:focus,textarea:focus,select:focus{border-color:#c9a3e8;box-shadow:0 0 0 3p
 .settings-card .range-field{grid-template-columns:1fr 1fr}
 .section-subtitle{display:block;margin:10px 0 6px;font-size:15px;font-weight:800}
 .settings-card .control-row strong.card-title{font-size:15px;font-weight:800}
+.settings-card .field{grid-template-columns:2fr 3fr;margin:4px 0}
+.settings-card .range-field{grid-template-columns:2fr 3fr}
+.field-grid{gap:4px}
+.settings-card .control-row{padding:4px 0}
