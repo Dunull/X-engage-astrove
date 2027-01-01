@@ -725,7 +725,7 @@ function updateKeyState() {
   const node = $('key-state');
   if (!node) return;
   if (pendingClearKey) node.textContent = 'API Key 将自动清除';
-  else if (settings.aiApiKey || $('ai-key')?.value.trim()) node.textContent = '已配置 Key；输入新值可替换或清空删除，自动保存';
+  else if (settings.aiApiKey || $('ai-key')?.value.trim()) node.textContent = '';
   else node.textContent = '未配置，Grok、Ollama 和 Pollinations 不需要此 Key';
 }
 
