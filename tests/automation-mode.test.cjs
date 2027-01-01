@@ -51,7 +51,7 @@ test('human rhythm ranges use wave layout with in-input units, version 1.2', () 
   assert.equal((html.match(/range-wave/g) || []).length, 7);
   assert.equal((html.match(/range-unit/g) || []).length, 14);
   assert.match(read('popup.css'), /\.range-unit\{[^}]*pointer-events:none/);
-  assert.equal(JSON.parse(read('manifest.json')).version, '1.2');
+  assert.equal(JSON.parse(read('manifest.json')).version, '1.2.1');
 });
 
 test('human rhythm ranges one per row with one-line hints', () => {
