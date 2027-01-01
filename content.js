@@ -43,6 +43,9 @@
     dailyReplyLimit: 50,
     fullReplyPerRunLimit: 10,
     fullReplyMaxPerMinute: 3,
+    cleanReplyDaysAgo: 30,
+    cleanReplyIncludeNested: false,
+    cleanReplyDailyMax: 50,
     fullReplyExclude: ['non-blue', 'text-only', 'image-only', 'mutual'],
     afterReplyLikeWaitMinMs: 2000,
     afterReplyLikeWaitMaxMs: 5000,
@@ -61,8 +64,8 @@
     followCooldownMinMs: 120000,
     followCooldownMaxMs: 120000,
     followRegion: ['ja'],
-  followMaxFollowers: 2000,
-    followMaxFollowing: 2000,
+  followMaxFollowers: 3500,
+    followMaxFollowing: 3500,
     followMinRatioPercent: 85,
     unfollowMaxPerRun: 50,
     ownHandles: 'astrovelab',
@@ -78,6 +81,7 @@
     autoFollowFull: false,
     unfollowNonBlueV: false,
     followBlueFollowers: false,
+    cleanRepliesFull: false,
   };
   const CONTENT_FONT_SIZES = [9, 10, 10.5, 11, 12, 13, 14, 16, 17, 24];
   let settings = { ...SETTINGS_DEFAULTS };
@@ -126,11 +130,12 @@
   // 回复已在进行则先让它完整收尾，再恢复关注，避免中途丢弃草稿/发送状态。
   // relation 同时代表一键回关与一键取关（共用 relationTick/RELATION_SPECS），
   // follow 同时代表全自动关注裂变与基础 settings.autoFollow，manual 是手动处理。
-  const AUTOMATION_FEATURE_ORDER = ['relation', 'follow', 'reply'];
+  const AUTOMATION_FEATURE_ORDER = ['clean', 'relation', 'follow', 'reply'];
   const AUTOMATION_FEATURE_LABELS = {
     relation: '一键回关/取关',
     follow: '全自动关注',
     reply: '全自动回复',
+    clean: '全自动清理回复',
     manual: '手动处理',
   };
   // 看门狗期限 = 最后心跳 + watchdogMs，必须大于单步合法最长等待：
@@ -138,7 +143,7 @@
   // follow 资料/关注者桥接 20 秒、短真人暂停最多 await 30 秒（wait 抖动后约 36 秒）；
   // reply AI 生成/翻译桥接各 60 秒、等发送确认最长约 50 秒，阶段保存与等待循环有心跳；
   // manual 打开回复框等待可被用户设到 3600 秒（抖动后约 4320 秒），期限须覆盖它。
-  const AUTOMATION_WATCHDOG_MS = { relation: 60000, follow: 60000, reply: 90000, manual: 5400000 };
+  const AUTOMATION_WATCHDOG_MS = { relation: 60000, follow: 60000, reply: 90000, clean: 90000, manual: 5400000 };
   const AUTOMATION_STALE_FLOW_MS = 10 * 60 * 1000;
   // 超过 30 秒的真人暂停不再 await 占锁，改为延后下一次自动化运行。
   const AUTOMATION_LONG_PAUSE_MS = 30000;
@@ -181,6 +186,7 @@
       relation: createAutomationFeatureState(),
       follow: createAutomationFeatureState(),
       reply: createAutomationFeatureState(),
+      clean: createAutomationFeatureState(),
       manual: createAutomationFeatureState(),
     },
   };
@@ -475,7 +481,7 @@
       if (pageAutomation[feature] && RELATION_SPECS[feature]) startRelationFlow(feature);
     }
     if (pageAutomation.autoReplyFull || pageAutomation.autoFollowFull
-      || pageAutomation.unfollowNonBlueV || pageAutomation.followBlueFollowers) void automationTick();
+      || pageAutomation.unfollowNonBlueV || pageAutomation.followBlueFollowers || pageAutomation.cleanRepliesFull) void automationTick();
   }
   function deferAutomationEnable(features) {
     for (const feature of features) pendingAutomationEnable.add(feature);
@@ -492,6 +498,7 @@
       autoFollowFull: status?.autoFollowFull === true,
       unfollowNonBlueV: status?.unfollowNonBlueV === true,
       followBlueFollowers: status?.followBlueFollowers === true,
+      cleanRepliesFull: status?.cleanRepliesFull === true,
     };
     if (!previous.autoReplyFull && pageAutomation.autoReplyFull) {
       interruptAutomaticReplyDrafts();
@@ -499,7 +506,8 @@
     }
     if (previous.autoFollowFull !== pageAutomation.autoFollowFull
       || previous.unfollowNonBlueV !== pageAutomation.unfollowNonBlueV
-      || previous.followBlueFollowers !== pageAutomation.followBlueFollowers) startAutomationLoop();
+      || previous.followBlueFollowers !== pageAutomation.followBlueFollowers
+      || previous.cleanRepliesFull !== pageAutomation.cleanRepliesFull) startAutomationLoop();
     // 两个批量关系操作共用同一套流程状态；任一被关闭时立刻丢弃未完成的队列，
     // 新开启时（重新）创建队列。仅在实际切换时处理，避免页面刷新后重复触发。
     if (previous.unfollowNonBlueV && !pageAutomation.unfollowNonBlueV) clearRelationFlow();
@@ -518,15 +526,17 @@
       clearFollowFlow();
     }
     if (previous.autoReplyFull && !pageAutomation.autoReplyFull) stopAutomationFeature('reply');
-    const turningOn = ['autoReplyFull', 'autoFollowFull', 'unfollowNonBlueV', 'followBlueFollowers']
+    if (previous.cleanRepliesFull && !pageAutomation.cleanRepliesFull) stopAutomationFeature('clean');
+    const turningOn = ['autoReplyFull', 'autoFollowFull', 'unfollowNonBlueV', 'followBlueFollowers', 'cleanRepliesFull']
       .filter((feature) => !previous[feature] && pageAutomation[feature]);
     for (const feature of turningOn) {
       resetAutomationFeatureForEnable(
         feature === 'autoReplyFull' ? 'reply'
-          : feature === 'autoFollowFull' ? 'follow' : 'relation',
+          : feature === 'autoFollowFull' ? 'follow'
+            : feature === 'cleanRepliesFull' ? 'clean' : 'relation',
       );
     }
-    for (const feature of ['autoReplyFull', 'autoFollowFull', 'unfollowNonBlueV', 'followBlueFollowers']) {
+    for (const feature of ['autoReplyFull', 'autoFollowFull', 'unfollowNonBlueV', 'followBlueFollowers', 'cleanRepliesFull']) {
       if (previous[feature] && !pageAutomation[feature]) pendingAutomationEnable.delete(feature);
     }
     if (turningOn.length) deferAutomationEnable(turningOn);
@@ -3477,6 +3487,7 @@
       createAutomationStatusRow('follow', '全自动关注'),
       createAutomationStatusRow('reply', '全自动回复'),
       createAutomationStatusRow('relation', '一键取关'),
+      createAutomationStatusRow('clean', '全自动清理回复'),
     );
     automationStatusEl.append(heading, counts, rows);
     document.body.appendChild(automationStatusEl);
@@ -3489,8 +3500,9 @@
     follow: ['准备与进入种子页', '扫描当前用户卡片', '核对蓝 V 与粉丝数据', '定位目标卡片', '点击关注', '等待平台确认', '下一个种子账号'],
     reply: ['扫描时间线', '打开待处理帖子', '读取帖子与评论', '生成 AI 回复', '填入回复框', '校验回复内容', '发送回复', '返回时间线'],
     relation: ['准备账号列表', '定位目标卡片', '点击按钮', '等待确认弹窗', '确认操作', '处理下一个账号'],
+    clean: ['进入回复页', '扫描旧回复', '删除回复', '继续下一条'],
   };
-  const automationStepIndex = { follow: 0, reply: 0, relation: 0 };
+  const automationStepIndex = { follow: 0, reply: 0, relation: 0, clean: 0 };
 
   function setAutomationStep(scope, step) {
     const total = (AUTOMATION_STEPS[scope] || []).length;
@@ -3625,9 +3637,10 @@
     const showFollow = pageAutomation.autoFollowFull;
     const showReply = pageAutomation.autoReplyFull
       || ['returning', 'submitting', 'manual-review'].includes(String(replyFlow?.phase || ''));
+    const showClean = Boolean(pageAutomation.cleanRepliesFull);
     const showRelation = Boolean(activeRelationFeature())
       || Boolean(relationFlowState && ['loading', 'queued'].includes(String(relationFlowState.phase || '')));
-    if (!showFollow && !showReply && !showRelation) {
+    if (!showFollow && !showReply && !showRelation && !showClean) {
       automationStatusEl?.remove();
       automationStatusEl = null;
       return;
@@ -3642,9 +3655,11 @@
     const repliedCount = fullReplyRunCount();
     panel.querySelector('.xee-automation-status__counts').textContent = `已关注 ${followedCount} 人 · 已回复 ${repliedCount} 条`;
     const relationRow = panel.querySelector('[data-xee-feature="relation"]');
+    const cleanRow = panel.querySelector('[data-xee-feature="clean"]');
     followRow.hidden = !showFollow;
     replyRow.hidden = !showReply;
     relationRow.hidden = !showRelation;
+    if (cleanRow) cleanRow.hidden = !showClean;
     if (showFollow) {
       const cooldown = followCooldownRemainingMs() > 0;
       followRow.dataset.state = cooldown ? 'paused' : 'active';
@@ -3658,6 +3673,15 @@
       const detail = fullReplyAutomationStatus(replyFlow);
       replyRow.querySelector('.xee-automation-status__step').textContent = automationStepLabel('reply');
       replyRow.querySelector('.xee-automation-status__detail').textContent = detail + automationSchedulerStatusSuffix('reply');
+    }
+    if (showClean && cleanRow) {
+      cleanRow.dataset.state = 'active';
+      const { daysAgo, dailyMax } = cleanReplySettings();
+      const daily = cleanReplyDailyRecord();
+      cleanRow.querySelector('.xee-automation-status__step').textContent = automationStepLabel('clean');
+      cleanRow.querySelector('.xee-automation-status__detail').textContent =
+        `清理 ${daysAgo} 天前的回复 · 今日已清理 ${daily.count}/${dailyMax} 条`
+        + automationSchedulerStatusSuffix('clean');
     }
     if (showRelation) {
       const phase = String(relationFlowState?.phase || '');
@@ -8475,6 +8499,7 @@
     if (feature === 'relation') return Boolean(activeRelationFeature());
     if (feature === 'follow') return Boolean(pageAutomation.autoFollowFull || settings.autoFollow);
     if (feature === 'reply') return fullReplyShouldProcess();
+    if (feature === 'clean') return Boolean(pageAutomation.cleanRepliesFull);
     return false;
   }
 
@@ -8500,9 +8525,9 @@
   function automationPriorityOrder() {
     const mode = followReplyMode();
     if (mode === 'reply-cooldown' || mode === 'reply-finishing') {
-      return ['relation', 'reply', 'follow'];
+      return ['clean', 'relation', 'reply', 'follow'];
     }
-    return ['relation', 'follow', 'reply'];
+    return ['clean', 'relation', 'follow', 'reply'];
   }
 
   let lastFollowReplyMode = '';
@@ -8550,6 +8575,9 @@
     if (feature !== 'relation' && activeRelationFeature()
       && (pageAutomation.autoFollowFull || pageAutomation.autoReplyFull)) {
       return settle(false, 'blocked', { blockedBy: 'relation', reason: '与一键取关/回关互斥' });
+    }
+    if (feature !== 'clean' && pageAutomation.cleanRepliesFull) {
+      return settle(false, 'blocked', { blockedBy: 'clean', reason: '与全自动清理回复互斥' });
     }
 
     if (feature === 'relation') {
@@ -8724,7 +8752,121 @@
     return { worked: Boolean(worked), state: worked ? 'idle' : 'waiting' };
   }
 
+
+  // 全自动清理回复：到自己的 with_replies 页，删除 N 天前的自己的回复。
+  const CLEAN_REPLY_DAILY_KEY = 'xee-clean-reply-daily-v1';
+  let cleanReplyNoProgressScrolls = 0;
+  function cleanReplyDailyRecord() {
+    const today = new Date().toDateString();
+    try {
+      const rec = JSON.parse(localStorage.getItem(CLEAN_REPLY_DAILY_KEY) || 'null');
+      if (rec?.date === today) return rec;
+    } catch (_) {}
+    return { date: today, count: 0 };
+  }
+  function cleanReplySettings() {
+    const days = Number(settings.cleanReplyDaysAgo);
+    const dailyMax = Number(settings.cleanReplyDailyMax);
+    return {
+      daysAgo: Number.isFinite(days) && days >= 0 ? Math.min(3650, Math.floor(days)) : 30,
+      dailyMax: Number.isFinite(dailyMax) && dailyMax >= 1 ? Math.min(2000, Math.floor(dailyMax)) : 50,
+      includeNested: settings.cleanReplyIncludeNested === true,
+    };
+  }
+  function ownHandleForClean() {
+    const first = String(settings.ownHandles || 'astrovelab').split(/[,\s]+/).filter(Boolean)[0] || 'astrovelab';
+    return first.replace(/^@/, '');
+  }
+  async function deleteOwnReplyArticle(article) {
+    const menuButton = article.querySelector('button[data-testid="caret"], button[aria-label="更多"], button[aria-label="More"]');
+    if (!menuButton) return false;
+    menuButton.scrollIntoView({ block: 'center' });
+    await wait(350);
+    menuButton.click();
+    const end = Date.now() + 4000;
+    let deleteItem = null;
+    while (Date.now() < end && !deleteItem) {
+      deleteItem = Array.from(document.querySelectorAll('[role="menuitem"], [data-testid="Dropdown"] [role="button"]'))
+        .find((el) => /^(删除|Delete)$/.test(String(el.textContent || '').trim()));
+      if (!deleteItem) await wait(180);
+    }
+    if (!deleteItem) { document.body.click(); return false; }
+    deleteItem.click();
+    const confirmEnd = Date.now() + 4000;
+    let confirm = null;
+    while (Date.now() < confirmEnd && !confirm) {
+      confirm = document.querySelector('[data-testid="confirmationSheetConfirm"]')
+        || Array.from(document.querySelectorAll('[role="dialog"] button, [data-testid="confirmationSheetDialog"] button'))
+          .find((el) => /^(删除|Delete)$/.test(String(el.textContent || '').trim()));
+      if (!confirm) await wait(180);
+    }
+    if (!confirm) return false;
+    confirm.click();
+    await wait(900);
+    return true;
+  }
+  async function processCleanReplies() {
+    const { daysAgo, dailyMax, includeNested } = cleanReplySettings();
+    const daily = cleanReplyDailyRecord();
+    if (daily.count >= dailyMax) {
+      bridgeSend('XEE_LOG', { line: `全自动清理回复已达每天上限 ${dailyMax} 条，停止` });
+      bridgeSend('XEE_PAGE_AUTOMATION_STOP', { feature: 'cleanRepliesFull' });
+      return { worked: true, state: 'done' };
+    }
+    const handle = ownHandleForClean();
+    const targetPath = `/${handle}/with_replies`;
+    if (location.pathname.toLowerCase() !== targetPath.toLowerCase()) {
+      location.assign(`https://x.com${targetPath}`);
+      return { worked: true, state: 'waiting' };
+    }
+    const cutoff = Date.now() - daysAgo * 86400000;
+    const articles = Array.from(document.querySelectorAll('article[data-testid="tweet"]'));
+    for (const article of articles) {
+      if ((authorHandle(article) || '').toLowerCase() !== handle.toLowerCase()) continue;
+      const timeEl = article.querySelector('time[datetime]');
+      const at = timeEl ? Date.parse(timeEl.getAttribute('datetime')) : NaN;
+      if (!Number.isFinite(at) || at >= cutoff) continue;
+      const tweetId = getTweetId(article);
+      const data = tweetId ? tweetDataStore.get(String(tweetId)) : null;
+      const isReply = Boolean(data?.replyToTweetId)
+        || /回复\s*@|Replying to/i.test(article.textContent || '');
+      if (!isReply) continue;
+      const isNested = Boolean(data?.replyToTweetId && data?.conversationId
+        && String(data.replyToTweetId) !== String(data.conversationId));
+      if (!includeNested && (isNested || !data?.replyToTweetId)) continue;
+      setAutomationStep('clean', 3);
+      const deleted = await deleteOwnReplyArticle(article);
+      if (!deleted) return { worked: false, state: 'waiting', error: '未找到删除菜单，已暂停清理' };
+      daily.count += 1;
+      try { localStorage.setItem(CLEAN_REPLY_DAILY_KEY, JSON.stringify(daily)); } catch (_) {}
+      cleanReplyNoProgressScrolls = 0;
+      bridgeSend('XEE_LOG', { line: `已清理 ${daysAgo} 天前的回复 ${tweetId || ''}（今日 ${daily.count}/${dailyMax}）` });
+      setAutomationStatusNotice('clean', `已清理 ${daily.count}/${dailyMax} 条（${daysAgo} 天前）`, 4000);
+      await wait(1200);
+      return { worked: true, state: 'idle' };
+    }
+    // 本屏没有可清理的：向下滚动找更旧的；连续多次无进展判定清理完成。
+    setAutomationStep('clean', 2);
+    const before = window.scrollY;
+    window.scrollBy(0, Math.round(window.innerHeight * 0.9));
+    await wait(1100);
+    if (Math.abs(window.scrollY - before) < 40) cleanReplyNoProgressScrolls += 1;
+    else cleanReplyNoProgressScrolls = 0;
+    if (cleanReplyNoProgressScrolls >= 6) {
+      bridgeSend('XEE_LOG', { line: `全自动清理回复完成：${daysAgo} 天前无更多可清理回复（今日已清理 ${daily.count} 条）` });
+      bridgeSend('XEE_PAGE_AUTOMATION_STOP', { feature: 'cleanRepliesFull' });
+      cleanReplyNoProgressScrolls = 0;
+      return { worked: true, state: 'done' };
+    }
+    return { worked: true, state: 'waiting' };
+  }
+  async function runCleanAutomation() {
+    const result = await processCleanReplies();
+    return result;
+  }
+
   const AUTOMATION_RUNNERS = {
+    clean: { run: runCleanAutomation, failLabel: '全自动清理回复失败' },
     relation: { run: runRelationAutomation, failLabel: '一键操作失败' },
     follow: { run: runFollowAutomation, failLabel: '自动关注失败' },
     reply: { run: runReplyAutomation, failLabel: '全自动回复失败' },

@@ -44,6 +44,10 @@
           <button class="button button-secondary page-automation-toggle" id="unfollow-non-blue" type="button" aria-label="当前标签页一键取关非蓝 V" aria-pressed="false" disabled>启用</button>
         </div>
         <div class="control-row">
+          <div><strong>全自动清理回复</strong></div>
+          <button class="button button-secondary page-automation-toggle" id="clean-replies-full" type="button" aria-label="当前标签页全自动清理回复" aria-pressed="false" disabled>启用</button>
+        </div>
+        <div class="control-row">
           <div><strong>一键回关蓝 V 粉丝</strong></div>
           <button class="button button-secondary page-automation-toggle" id="follow-blue-followers" type="button" aria-label="当前标签页一键回关蓝 V 粉丝" aria-pressed="false" disabled>启用</button>
         </div>
@@ -59,6 +63,7 @@
           <div class="overview-status-row"><span>全自动回复</span><strong id="overview-auto-reply-full">关闭</strong></div>
           <div class="overview-status-row"><span>一键取关非蓝 V</span><strong id="overview-unfollow-non-blue">关闭</strong></div>
           <div class="overview-status-row"><span>一键回关蓝 V 粉丝</span><strong id="overview-follow-blue-followers">关闭</strong></div>
+          <div class="overview-status-row"><span>全自动清理回复</span><strong id="overview-clean-replies-full">关闭</strong></div>
           <div class="overview-status-row"><span>关注冷却</span><strong id="overview-follow-cooldown">无</strong></div>
           <div class="overview-status-row"><span>本页热度榜</span><strong id="overview-leaderboard">开启</strong></div>
         </div>
@@ -146,13 +151,13 @@
       <div class="settings-card automation-card">
         <div class="control-row"><div><strong>随机模拟真人节奏</strong></div><label class="switch"><input id="humanize-actions" type="checkbox"><span></span></label></div>
         <div class="field-grid range-grid">
-          <div class="field range-field"><span>操作次数</span><small class="range-hint">每做满范围内随机次数的操作，就暂停一次</small><div class="range-pair"><span class="range-input"><input id="human-action-min" type="number" min="1" max="50" step="1" aria-label="操作次数范围下限"><span class="range-unit" aria-hidden="true">次</span></span><span class="range-wave" aria-hidden="true">~</span><span class="range-input"><input id="human-action-max" type="number" min="1" max="50" step="1" aria-label="操作次数范围上限"><span class="range-unit" aria-hidden="true">次</span></span></div></div>
-          <div class="field range-field"><span>暂停</span><small class="range-hint">每次暂停时随机停留的时长</small><div class="range-pair"><span class="range-input"><input id="human-pause-min" type="number" min="0.01" max="3600" step="any" aria-label="暂停范围下限"><span class="range-unit" aria-hidden="true">s</span></span><span class="range-wave" aria-hidden="true">~</span><span class="range-input"><input id="human-pause-max" type="number" min="0.01" max="3600" step="any" aria-label="暂停范围上限"><span class="range-unit" aria-hidden="true">s</span></span></div></div>
-          <div class="field range-field"><span>空闲</span><small class="range-hint">每隔范围内随机时间，模拟一次滚动页面发呆</small><div class="range-pair"><span class="range-input"><input id="human-idle-min" type="number" min="0.01" max="86400" step="any" aria-label="空闲范围下限"><span class="range-unit" aria-hidden="true">s</span></span><span class="range-wave" aria-hidden="true">~</span><span class="range-input"><input id="human-idle-max" type="number" min="0.01" max="86400" step="any" aria-label="空闲范围上限"><span class="range-unit" aria-hidden="true">s</span></span></div></div>
-          <div class="field range-field"><span>打开回复框</span><small class="range-hint">进入帖子后等多久，才打开回复框生成回复</small><div class="range-pair"><span class="range-input"><input id="enter-min" type="number" min="0.01" max="3600" step="any" aria-label="打开回复框范围下限"><span class="range-unit" aria-hidden="true">s</span></span><span class="range-wave" aria-hidden="true">~</span><span class="range-input"><input id="enter-max" type="number" min="0.01" max="3600" step="any" aria-label="打开回复框范围上限"><span class="range-unit" aria-hidden="true">s</span></span></div></div>
-          <div class="field range-field"><span>自动点赞等待</span><small class="range-hint">点赞前随机等待的时长</small><div class="range-pair"><span class="range-input"><input id="after-reply-like-min" type="number" min="0.01" max="3600" step="any" aria-label="自动点赞等待范围下限"><span class="range-unit" aria-hidden="true">s</span></span><span class="range-wave" aria-hidden="true">~</span><span class="range-input"><input id="after-reply-like-max" type="number" min="0.01" max="3600" step="any" aria-label="自动点赞等待范围上限"><span class="range-unit" aria-hidden="true">s</span></span></div></div>
-          <div class="field range-field"><span>回复点赞后等待</span><small class="range-hint">回复并点赞完成后，停留多久再返回主页</small><div class="range-pair"><span class="range-input"><input id="full-reply-after-done-min" type="number" min="0.01" max="3600" step="any" aria-label="回复点赞后等待范围下限"><span class="range-unit" aria-hidden="true">s</span></span><span class="range-wave" aria-hidden="true">~</span><span class="range-input"><input id="full-reply-after-done-max" type="number" min="0.01" max="3600" step="any" aria-label="回复点赞后等待范围上限"><span class="range-unit" aria-hidden="true">s</span></span></div></div>
-          <div class="field range-field"><span>关注冷却</span><small class="range-hint">触发平台限流后，自动关注暂停的时长</small><div class="range-pair"><span class="range-input"><input id="follow-cooldown-min" type="number" min="1" max="3600" step="any" placeholder="120" aria-label="关注冷却范围下限"><span class="range-unit" aria-hidden="true">s</span></span><span class="range-wave" aria-hidden="true">~</span><span class="range-input"><input id="follow-cooldown-max" type="number" min="1" max="3600" step="any" placeholder="120" aria-label="关注冷却范围上限"><span class="range-unit" aria-hidden="true">s</span></span></div></div>
+          <div class="field range-field"><span>操作次数</span><small class="range-hint">每完成范围内随机次数的关注/回复/点赞等操作，就暂停一次，模拟真人间歇</small><div class="range-pair"><span class="range-input"><input id="human-action-min" type="number" min="1" max="50" step="1" aria-label="操作次数范围下限"><span class="range-unit" aria-hidden="true">次</span></span><span class="range-wave" aria-hidden="true">~</span><span class="range-input"><input id="human-action-max" type="number" min="1" max="50" step="1" aria-label="操作次数范围上限"><span class="range-unit" aria-hidden="true">次</span></span></div></div>
+          <div class="field range-field"><span>暂停</span><small class="range-hint">每次暂停时随机停留的时长，暂停期间不做任何操作</small><div class="range-pair"><span class="range-input"><input id="human-pause-min" type="number" min="0.01" max="3600" step="any" aria-label="暂停范围下限"><span class="range-unit" aria-hidden="true">s</span></span><span class="range-wave" aria-hidden="true">~</span><span class="range-input"><input id="human-pause-max" type="number" min="0.01" max="3600" step="any" aria-label="暂停范围上限"><span class="range-unit" aria-hidden="true">s</span></span></div></div>
+          <div class="field range-field"><span>空闲</span><small class="range-hint">每隔范围内随机时间，模拟一次上下滚动页面发呆，不点任何按钮</small><div class="range-pair"><span class="range-input"><input id="human-idle-min" type="number" min="0.01" max="86400" step="any" aria-label="空闲范围下限"><span class="range-unit" aria-hidden="true">s</span></span><span class="range-wave" aria-hidden="true">~</span><span class="range-input"><input id="human-idle-max" type="number" min="0.01" max="86400" step="any" aria-label="空闲范围上限"><span class="range-unit" aria-hidden="true">s</span></span></div></div>
+          <div class="field range-field"><span>打开回复框</span><small class="range-hint">全自动回复进入帖子后，先等范围内随机时长，再打开回复框生成回复</small><div class="range-pair"><span class="range-input"><input id="enter-min" type="number" min="0.01" max="3600" step="any" aria-label="打开回复框范围下限"><span class="range-unit" aria-hidden="true">s</span></span><span class="range-wave" aria-hidden="true">~</span><span class="range-input"><input id="enter-max" type="number" min="0.01" max="3600" step="any" aria-label="打开回复框范围上限"><span class="range-unit" aria-hidden="true">s</span></span></div></div>
+          <div class="field range-field"><span>自动点赞等待</span><small class="range-hint">回复后自动点赞前，随机等待的时长，避免回复完立刻点赞</small><div class="range-pair"><span class="range-input"><input id="after-reply-like-min" type="number" min="0.01" max="3600" step="any" aria-label="自动点赞等待范围下限"><span class="range-unit" aria-hidden="true">s</span></span><span class="range-wave" aria-hidden="true">~</span><span class="range-input"><input id="after-reply-like-max" type="number" min="0.01" max="3600" step="any" aria-label="自动点赞等待范围上限"><span class="range-unit" aria-hidden="true">s</span></span></div></div>
+          <div class="field range-field"><span>回复点赞后等待</span><small class="range-hint">回复发送并点赞完成后，停留范围内随机时长再返回主页</small><div class="range-pair"><span class="range-input"><input id="full-reply-after-done-min" type="number" min="0.01" max="3600" step="any" aria-label="回复点赞后等待范围下限"><span class="range-unit" aria-hidden="true">s</span></span><span class="range-wave" aria-hidden="true">~</span><span class="range-input"><input id="full-reply-after-done-max" type="number" min="0.01" max="3600" step="any" aria-label="回复点赞后等待范围上限"><span class="range-unit" aria-hidden="true">s</span></span></div></div>
+          <div class="field range-field"><span>关注冷却</span><small class="range-hint">触发平台关注限流后，自动关注暂停的时长；双开时冷却期间改为全自动回复</small><div class="range-pair"><span class="range-input"><input id="follow-cooldown-min" type="number" min="1" max="3600" step="any" placeholder="120" aria-label="关注冷却范围下限"><span class="range-unit" aria-hidden="true">s</span></span><span class="range-wave" aria-hidden="true">~</span><span class="range-input"><input id="follow-cooldown-max" type="number" min="1" max="3600" step="any" placeholder="120" aria-label="关注冷却范围上限"><span class="range-unit" aria-hidden="true">s</span></span></div></div>
         </div>
       </div>
       <div class="settings-card automation-card">
@@ -163,13 +168,21 @@
           <label><input id="follow-region-en" type="checkbox" value="en"><span>英文</span></label>
         </div></div>
         <div class="field-grid follow-fields">
-          <label class="field"><span title="粉丝数上限（不含）">粉丝数上限</span><input id="follow-max-followers" type="number" min="1" max="1000000" step="1" placeholder="5000"></label>
-          <label class="field"><span title="关注数上限（含）">关注数上限</span><input id="follow-max-following" type="number" min="1" max="1000000" step="1" placeholder="2000"></label>
+          <label class="field"><span title="粉丝数上限（不含）">粉丝数上限</span><input id="follow-max-followers" type="number" min="1" max="1000000" step="1" placeholder="3500"></label>
+          <label class="field"><span title="关注数上限（含）">关注数上限</span><input id="follow-max-following" type="number" min="1" max="1000000" step="1" placeholder="3500"></label>
           <label class="field"><span title="关注数至少达到粉丝数的比例">关注/粉丝≥（%）</span><input id="follow-min-ratio" type="number" min="0" max="1000" step="1" placeholder="85"></label>
           <label class="field"><span title="关注间隔（秒）">关注间隔（秒）</span><input id="follow-interval" type="number" min="0.01" max="3600" step="any" placeholder="0.25"></label>
         </div>
         
         <div class="follow-cooldown" id="follow-cooldown" role="status" aria-live="polite" hidden>未触发关注冷却</div>
+      </div>
+      <div class="settings-card automation-card">
+        <span class="card-title">全自动清理回复</span>
+        <div class="field-grid three-fields">
+          <label class="field"><span>清理多少天前的</span><input id="clean-reply-days-ago" type="number" min="0" max="3650" step="1"></label>
+          <label class="field"><span>每天最多清理</span><input id="clean-reply-daily-max" type="number" min="1" max="2000" step="1"></label>
+        </div>
+        <div class="control-row"><div><strong>清理回复他人评论的帖子</strong><small class="range-hint">关：只清理直接回复原帖的；开：连回复评论的嵌套回复一起清理</small></div><label class="switch"><input id="clean-reply-include-nested" type="checkbox" aria-label="清理回复他人评论的帖子"><span></span></label></div>
       </div>
       <div class="test-result" id="automation-feedback" hidden></div>
     </section>

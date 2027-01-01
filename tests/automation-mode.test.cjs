@@ -8,8 +8,8 @@ const read = (name) => fs.readFileSync(path.join(root, name), 'utf8');
 test('full follow and full reply: follow priority, reply only during cooldown', () => {
   const content = read('content.js');
   assert.match(content, /function followReplyMode\(\)/);
-  assert.match(content, /return \['relation', 'reply', 'follow'\]/);
-  assert.match(content, /return \['relation', 'follow', 'reply'\]/);
+  assert.match(content, /return \['clean', 'relation', 'reply', 'follow'\]/);
+  assert.match(content, /return \['clean', 'relation', 'follow', 'reply'\]/);
   assert.match(content, /bothFullAutomationsOn\(\) && followCooldownRemainingMs\(\) <= 0\s+&& !replyFlowInProgress\(\)/);
   assert.match(content, /全自动关注优先，等待平台冷却/);
   assert.match(content, /等待当前回复完成/);
@@ -56,7 +56,7 @@ test('human rhythm ranges use wave layout with in-input units, version 1.2', () 
 
 test('human rhythm ranges one per row with one-line hints', () => {
   const html = read('popup.html');
-  assert.equal((html.match(/range-hint/g) || []).length, 7);
+  assert.equal((html.match(/range-hint/g) || []).length, 8);
   assert.match(read('popup.css'), /\.range-grid\{grid-template-columns:1fr;/);
   assert.match(read('popup.css'), /\.range-hint\{[^}]*white-space:nowrap/);
 });
@@ -140,4 +140,20 @@ test('full reply per-minute rate limit wired end to end', () => {
   const src = read('content.js');
   assert.match(src, /fullReplyRateLimitWaitMs/);
   assert.match(src, /回复限速中（每分钟最多/);
+});
+
+test('follow defaults 3500/3500/85/ja and clean replies wired', () => {
+  for (const f of ['popup.js','background.js','content.js']) {
+    assert.match(read(f), /followMaxFollowers: 3500/, f);
+    assert.match(read(f), /followMaxFollowing: 3500/, f);
+    assert.match(read(f), /cleanReplyDaysAgo: 30/, f);
+  }
+  assert.match(read('popup.html'), /id="clean-reply-days-ago"/);
+  assert.match(read('popup.html'), /id="clean-reply-include-nested"/);
+  assert.match(read('popup.html'), /id="clean-reply-daily-max"/);
+  assert.match(read('popup.html'), /id="clean-replies-full"/);
+  const src = read('content.js');
+  assert.match(src, /processCleanReplies/);
+  assert.match(src, /with_replies/);
+  assert.match(src, /clean: \{ run: runCleanAutomation/);
 });

@@ -38,6 +38,9 @@ const DEFAULTS = {
   dailyReplyLimit: 50,
   fullReplyPerRunLimit: 10,
   fullReplyMaxPerMinute: 3,
+  cleanReplyDaysAgo: 30,
+  cleanReplyIncludeNested: false,
+  cleanReplyDailyMax: 50,
   fullReplyExclude: ['non-blue', 'text-only', 'image-only', 'mutual'],
   afterReplyLikeWaitMinMs: 2000,
   afterReplyLikeWaitMaxMs: 5000,
@@ -56,8 +59,8 @@ const DEFAULTS = {
   followCooldownMinMs: 120000,
   followCooldownMaxMs: 120000,
   followRegion: ['ja'],
-  followMaxFollowers: 2000,
-  followMaxFollowing: 2000,
+  followMaxFollowers: 3500,
+  followMaxFollowing: 3500,
   followMinRatioPercent: 85,
   unfollowMaxPerRun: 50,
   ownHandles: 'astrovelab',
@@ -84,6 +87,7 @@ let pageAutomationStatus = {
   autoFollowFull: false,
   unfollowNonBlueV: false,
   followBlueFollowers: false,
+  cleanRepliesFull: false,
 };
 let pageAutomationTabId = null;
 let pageAutomationAvailable = false;
@@ -151,6 +155,7 @@ const PAGE_AUTOMATION_LABELS = {
   autoReplyFull: '全自动回复',
   unfollowNonBlueV: '一键取关非蓝 V',
   followBlueFollowers: '一键回关蓝 V 粉丝',
+  cleanRepliesFull: '全自动清理回复',
 };
 
 function updatePageAutomationUi() {
@@ -159,6 +164,7 @@ function updatePageAutomationUi() {
     ['auto-reply-full', 'autoReplyFull', 'overview-auto-reply-full'],
     ['unfollow-non-blue', 'unfollowNonBlueV', 'overview-unfollow-non-blue'],
     ['follow-blue-followers', 'followBlueFollowers', 'overview-follow-blue-followers'],
+    ['clean-replies-full', 'cleanRepliesFull', 'overview-clean-replies-full'],
   ];
   for (const [id, feature, statusId] of controls) {
     const enabled = Boolean(pageAutomationStatus[feature]);
@@ -241,6 +247,7 @@ async function refreshPageAutomationStatus(tab = null) {
     autoFollowFull: false,
     unfollowNonBlueV: false,
     followBlueFollowers: false,
+    cleanRepliesFull: false,
   };
   pageAutomationAvailable = false;
   pageAutomationTabId = isXPage(target) ? target.id : null;
@@ -255,6 +262,7 @@ async function refreshPageAutomationStatus(tab = null) {
       autoFollowFull: response.status?.autoFollowFull === true,
       unfollowNonBlueV: response.status?.unfollowNonBlueV === true,
       followBlueFollowers: response.status?.followBlueFollowers === true,
+      cleanRepliesFull: response.status?.cleanRepliesFull === true,
     };
     pageAutomationAvailable = true;
   } catch (_) {
@@ -375,6 +383,9 @@ function fillForm() {
   setValue('daily-reply-limit', settings.dailyReplyLimit);
   setValue('full-reply-per-run-limit', settings.fullReplyPerRunLimit);
   setValue('full-reply-max-per-minute', settings.fullReplyMaxPerMinute);
+  setValue('clean-reply-days-ago', settings.cleanReplyDaysAgo);
+  setValue('clean-reply-daily-max', settings.cleanReplyDailyMax);
+  setValue('clean-reply-include-nested', settings.cleanReplyIncludeNested === true);
   const fullReplyExclude = new Set(Array.isArray(settings.fullReplyExclude) ? settings.fullReplyExclude : []);
   setValue('full-reply-exclude-blue', fullReplyExclude.has('non-blue'));
   setValue('full-reply-exclude-text-only', fullReplyExclude.has('text-only'));
@@ -629,6 +640,9 @@ function buildAutomationPatch() {
     dailyReplyLimit: Math.max(1, Math.min(2000, number('daily-reply-limit', 50))),
     fullReplyPerRunLimit: Math.max(1, Math.min(2000, Math.round(number('full-reply-per-run-limit', 10)))),
     fullReplyMaxPerMinute: Math.max(1, Math.min(60, Math.round(number('full-reply-max-per-minute', 3)))),
+    cleanReplyDaysAgo: Math.max(0, Math.min(3650, Math.round(number('clean-reply-days-ago', 30)))),
+    cleanReplyDailyMax: Math.max(1, Math.min(2000, Math.round(number('clean-reply-daily-max', 50)))),
+    cleanReplyIncludeNested: $('clean-reply-include-nested').checked,
     fullReplyExclude: [
       $('full-reply-exclude-blue').checked ? 'non-blue' : '',
       $('full-reply-exclude-text-only').checked ? 'text-only' : '',
@@ -652,8 +666,8 @@ function buildAutomationPatch() {
     humanIdleMaxMs: Math.max(10, seconds('human-idle-max', 600000)),
     autoFollow: $('auto-follow').checked,
     followRegion: FOLLOW_REGION_LANGUAGES.filter((region) => $(`follow-region-${region}`).checked),
-    followMaxFollowers: Math.max(1, Math.min(1000000, Math.round(number('follow-max-followers', 2000)))),
-    followMaxFollowing: Math.max(1, Math.min(1000000, Math.round(number('follow-max-following', 2000)))),
+    followMaxFollowers: Math.max(1, Math.min(1000000, Math.round(number('follow-max-followers', 3500)))),
+    followMaxFollowing: Math.max(1, Math.min(1000000, Math.round(number('follow-max-following', 3500)))),
     followMinRatioPercent: Math.max(0, Math.min(1000, Math.round(number('follow-min-ratio', 85)))),
     unfollowMaxPerRun: Math.max(1, Math.min(5000, Math.round(number('unfollow-max-per-run', 50)))),
     followIntervalMs: Math.max(10, Math.min(3600000, seconds('follow-interval', 250))),
@@ -801,7 +815,7 @@ function onSettingChanged(id, group, immediate) {
 
 const AUTO_SAVE_GROUPS = {
   ai: ['ai-provider', 'ai-model', 'ai-count', 'ai-max-chars', 'ai-base-url', 'ollama-url', 'ollama-model', 'ai-key', 'system-prompt', 'prompt-template', 'prompt-text', 'temporary-chat'],
-  automation: ['auto-like', 'auto-draft', 'reply-language-mode', 'reply-post-language-auto', 'reply-post-language-en', 'reply-post-language-zh', 'reply-post-language-ja', 'reply-post-language-other', 'follow-region-zh', 'follow-region-ja', 'follow-region-en', 'daily-like-limit', 'daily-reply-limit', 'full-reply-per-run-limit', 'full-reply-max-per-minute', 'full-reply-exclude-blue', 'full-reply-exclude-text-only', 'full-reply-exclude-image-only', 'full-reply-exclude-mutual', 'own-handles', 'blocked-user-ids', 'enter-min', 'enter-max', 'after-reply-like-min', 'after-reply-like-max', 'humanize-actions', 'human-action-min', 'human-action-max', 'human-pause-min', 'human-pause-max', 'human-idle-min', 'human-idle-max', 'auto-follow', 'follow-max-followers', 'follow-max-following', 'follow-min-ratio', 'follow-interval', 'follow-cooldown-min', 'follow-cooldown-max', 'unfollow-max-per-run'],
+  automation: ['auto-like', 'auto-draft', 'reply-language-mode', 'reply-post-language-auto', 'reply-post-language-en', 'reply-post-language-zh', 'reply-post-language-ja', 'reply-post-language-other', 'follow-region-zh', 'follow-region-ja', 'follow-region-en', 'daily-like-limit', 'daily-reply-limit', 'full-reply-per-run-limit', 'full-reply-max-per-minute', 'full-reply-exclude-blue', 'full-reply-exclude-text-only', 'full-reply-exclude-image-only', 'full-reply-exclude-mutual', 'own-handles', 'blocked-user-ids', 'enter-min', 'enter-max', 'after-reply-like-min', 'after-reply-like-max', 'humanize-actions', 'human-action-min', 'human-action-max', 'human-pause-min', 'human-pause-max', 'human-idle-min', 'human-idle-max', 'auto-follow', 'follow-max-followers', 'follow-max-following', 'follow-min-ratio', 'follow-interval', 'follow-cooldown-min', 'follow-cooldown-max', 'unfollow-max-per-run', 'clean-reply-days-ago', 'clean-reply-daily-max', 'clean-reply-include-nested'],
   display: ['theme-mode', 'font-scale', 'leaderboard-enabled', 'leaderboard-count', 'stalled-threshold', 'trending-threshold', 'viral-threshold', 'high-reply-rate', 'high-retweet-rate', 'high-like-rate', 'badge-icon-enabled'],
 };
 
@@ -816,7 +830,7 @@ for (const [group, ids] of Object.entries(AUTO_SAVE_GROUPS)) {
   }
 }
 
-const PAGE_AUTOMATION_LIST_FEATURES = new Set(['unfollowNonBlueV', 'followBlueFollowers']);
+const PAGE_AUTOMATION_LIST_FEATURES = new Set(['unfollowNonBlueV', 'followBlueFollowers', 'cleanRepliesFull']);
 
 async function togglePageAutomation(feature, button) {
   const label = PAGE_AUTOMATION_LABELS[feature] || '全自动操作';
@@ -843,6 +857,7 @@ async function togglePageAutomation(feature, button) {
         autoFollowFull: response.status?.autoFollowFull === true,
         unfollowNonBlueV: response.status?.unfollowNonBlueV === true,
         followBlueFollowers: response.status?.followBlueFollowers === true,
+        cleanRepliesFull: response.status?.cleanRepliesFull === true,
       };
       pageAutomationAvailable = true;
       updatePageAutomationUi();
@@ -869,6 +884,7 @@ for (const [id, feature] of [
   ['auto-reply-full', 'autoReplyFull'],
   ['unfollow-non-blue', 'unfollowNonBlueV'],
   ['follow-blue-followers', 'followBlueFollowers'],
+  ['clean-replies-full', 'cleanRepliesFull'],
 ]) {
   $(id).addEventListener('click', (event) => void togglePageAutomation(feature, event.currentTarget));
 }

@@ -53,6 +53,9 @@ const DEFAULT_SETTINGS = {
   dailyReplyLimit: 50,
   fullReplyPerRunLimit: 10,
     fullReplyMaxPerMinute: 3,
+  cleanReplyDaysAgo: 30,
+  cleanReplyIncludeNested: false,
+  cleanReplyDailyMax: 50,
   fullReplyExclude: ['non-blue', 'text-only', 'image-only', 'mutual'],
   afterReplyLikeWaitMinMs: 2000,
   afterReplyLikeWaitMaxMs: 5000,
@@ -71,8 +74,8 @@ const DEFAULT_SETTINGS = {
   followCooldownMinMs: 120000,
   followCooldownMaxMs: 120000,
   followRegion: ['ja'],
-  followMaxFollowers: 2000,
-  followMaxFollowing: 2000,
+  followMaxFollowers: 3500,
+  followMaxFollowing: 3500,
   followMinRatioPercent: 85,
   unfollowMaxPerRun: 50,
   ownHandles: 'astrovelab',
@@ -97,6 +100,7 @@ const PAGE_AUTOMATION_DEFAULTS = {
   autoFollowFull: false,
   unfollowNonBlueV: false,
   followBlueFollowers: false,
+  cleanRepliesFull: false,
 };
 const PAGE_AUTOMATION_FEATURES = new Set(Object.keys(PAGE_AUTOMATION_DEFAULTS));
 let pageAutomationQueue = Promise.resolve();
@@ -190,6 +194,11 @@ async function getSettings() {
   if (['inline-classic', 'pill-icon'].includes(sync.badgeStyle)) {
     // 简洁文字/紧凑胶囊已移除，旧选择回落到彩色徽章。
     migratedFollowDefaults.badgeStyle = 'pill-solid';
+  }
+  if (!sync.followDefaults3500Migrated) {
+    if (sync.followMaxFollowers === 2000) migratedFollowDefaults.followMaxFollowers = 3500;
+    if (sync.followMaxFollowing === 2000) migratedFollowDefaults.followMaxFollowing = 3500;
+    migratedFollowDefaults.followDefaults3500Migrated = true;
   }
   if (!sync.imageOnlyExcludeMigrated) {
     // 新增「排除纯图片帖子」默认勾选：已有安装一次性补进排除列表，之后可手动取消。
@@ -338,8 +347,8 @@ async function handlePageAutomationRequest(message, sender) {
     const allStates = stored[PAGE_AUTOMATION_STORAGE_KEY] || {};
     const tabKey = String(tabId);
     const status = { ...PAGE_AUTOMATION_DEFAULTS, ...(allStates[tabKey] || {}) };
-    if (action === 'get' && (status.unfollowNonBlueV || status.followBlueFollowers)
-      && (status.autoFollowFull || status.autoReplyFull)) {
+    if (action === 'get' && ((status.unfollowNonBlueV || status.followBlueFollowers || status.cleanRepliesFull)
+      && (status.autoFollowFull || status.autoReplyFull))) {
       status.autoFollowFull = false;
       status.autoReplyFull = false;
       allStates[tabKey] = status;
@@ -362,10 +371,18 @@ async function handlePageAutomationRequest(message, sender) {
         status[relationPair[feature]] = false;
         status.autoFollowFull = false;
         status.autoReplyFull = false;
+        status.cleanRepliesFull = false;
+      }
+      if (nextValue && feature === 'cleanRepliesFull') {
+        status.unfollowNonBlueV = false;
+        status.followBlueFollowers = false;
+        status.autoFollowFull = false;
+        status.autoReplyFull = false;
       }
       if (nextValue && (feature === 'autoFollowFull' || feature === 'autoReplyFull')) {
         status.unfollowNonBlueV = false;
         status.followBlueFollowers = false;
+        status.cleanRepliesFull = false;
       }
       if (!Object.values(status).some(Boolean)) delete allStates[tabKey];
       else allStates[tabKey] = status;
