@@ -447,3 +447,6 @@ input:focus,textarea:focus,select:focus{border-color:#c9a3e8;box-shadow:0 0 0 3p
 :root[data-theme="dark"] .feature-head strong{color:#cdb4ff}
 .badge-style-option{padding:6px 2px}
 .badge-preview-chip{padding:2px 5px;font-size:11px}
+#tab-badges .card-title{font-size:15px;font-weight:800}
+#tab-badges .field>span,#tab-badges .control-row strong,#tab-badges .section-subtitle{font-size:12px;font-weight:500}
+.automation-card .follow-fields{grid-template-columns:1fr}
