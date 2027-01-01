@@ -80,8 +80,6 @@ html[data-xee-theme="dark"] .xee-heat-badge[data-style="glass"] .xee-heat-metric
 .xee-heat-badge[data-style="ticket"] .xee-heat-metric{background:var(--xee-tier-soft) !important;border:1.5px dashed var(--xee-tier) !important;border-radius:6px;color:var(--xee-tier-dark) !important}
 /* 印章：双线边框 + 微倾斜 */
 .xee-heat-badge[data-style="stamp"] .xee-heat-metric{background:transparent !important;border:2px double var(--xee-tier) !important;border-radius:4px;color:var(--xee-tier-dark) !important;transform:rotate(-2deg);letter-spacing:.04em}
-/* 圆润气泡：大圆角不对称 + 柔和投影 */
-.xee-heat-badge[data-style="bubble"] .xee-heat-metric{background:var(--xee-tier-soft) !important;border:0 !important;border-radius:14px 14px 14px 4px;color:var(--xee-tier-dark) !important;padding:3px 9px;box-shadow:0 3px 8px var(--xee-tier-soft) !important}
 /* 极简下划线：无底色，等级色虚线下划线 */
 .xee-heat-badge[data-style="underline"] .xee-heat-metric{background:transparent !important;border:0 !important;border-bottom:2px dotted var(--xee-tier) !important;border-radius:0;color:var(--xee-tier-dark) !important;padding:1px 2px}
 
@@ -692,3 +690,4 @@ html[data-xee-theme="dark"] .xee-relation-highlight { outline-color: #a58ae8 !im
 
 /* 纯文字：无边框、无背景、无下划线，只有等级色文字 */
 .xee-heat-badge[data-style="plain"] .xee-heat-metric{background:transparent !important;border:0 !important;box-shadow:none !important;color:var(--xee-tier-dark) !important;padding:1px 2px}
+.xee-heat-badge[data-style="plain"] .xee-rate-tag{background:transparent !important;border:0 !important;padding:1px 2px}

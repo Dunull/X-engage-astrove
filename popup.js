@@ -275,7 +275,7 @@ async function loadSettings() {
   return settings;
 }
 
-const BADGE_STYLES = ['pill-solid', 'outline', 'solid', 'gradient', 'glass', 'terminal', 'ticket', 'stamp', 'bubble', 'underline', 'plain'];
+const BADGE_STYLES = ['pill-solid', 'outline', 'solid', 'gradient', 'glass', 'terminal', 'ticket', 'stamp', 'underline', 'plain'];
 const BADGE_PREVIEW_CSS = {
   'pill-solid': 'background:rgba(220,38,38,.2);color:#b91c1c;border:1px solid transparent;border-radius:999px',
   outline: 'background:transparent;color:#b91c1c;border:1.5px solid #dc2626;border-radius:999px',
@@ -285,14 +285,13 @@ const BADGE_PREVIEW_CSS = {
   terminal: 'background:#0d1117;color:#3fb950;border:1px solid #30363d;border-radius:4px;font-family:ui-monospace,Menlo,Consolas,monospace',
   ticket: 'background:rgba(220,38,38,.14);color:#b91c1c;border:1.5px dashed #dc2626;border-radius:6px',
   stamp: 'background:transparent;color:#b91c1c;border:2px double #dc2626;border-radius:4px;transform:rotate(-2deg)',
-  bubble: 'background:rgba(220,38,38,.16);color:#b91c1c;border:0;border-radius:14px 14px 14px 4px;padding:4px 10px;box-shadow:0 3px 8px rgba(220,38,38,.25)',
   underline: 'background:transparent;color:#b91c1c;border:0;border-bottom:2px dotted #dc2626;border-radius:0;padding:1px 2px',
-  plain: 'background:transparent;color:#b91c1c;border:0;border-radius:0;padding:1px 2px',
+  plain: 'background:transparent;color:#b91c1c;border:0;border-radius:0;padding:1px 2px;font-size:14px',
 };
 const BADGE_STYLE_LABELS = {
   'pill-solid': '彩色徽章', outline: '描边线框', solid: '实心色块', gradient: '渐变流光',
   glass: '毛玻璃', terminal: '等宽终端', ticket: '票据虚线',
-  stamp: '印章', bubble: '圆润气泡', underline: '极简下划线', plain: '纯文字',
+  stamp: '印章', underline: '极简下划线', plain: '纯文字',
 };
 function currentBadgeIcon() {
   if (!$('badge-icon-enabled')?.checked) return '';

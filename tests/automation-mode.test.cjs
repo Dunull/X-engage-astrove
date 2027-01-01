@@ -89,11 +89,11 @@ test('badge styles: colorful kept, radio chips, plain style added', () => {
   assert.match(html, /id="badge-style-options"/);
   assert.doesNotMatch(html, /<select id="badge-style">/);
   const js = read('popup.js');
-  assert.doesNotMatch(html + read('styles.css') + js, /inline-classic|pill-icon|neon|blackgold|candy/);
+  assert.doesNotMatch(html + read('styles.css') + js, /inline-classic|pill-icon|neon|blackgold|candy|bubble/);
   assert.match(js, /type="radio" name="badge-style"/);
   assert.match(js, /'pill-solid': '彩色徽章'/);
   const css = read('styles.css');
-  for (const style of ['outline','solid','gradient','glass','terminal','ticket','stamp','bubble','underline','plain']) {
+  for (const style of ['outline','solid','gradient','glass','terminal','ticket','stamp','underline','plain']) {
     assert.match(css, new RegExp(`data-style="${style}"`), style);
   }
   // Solid must win over dark-theme translucent tier overrides.

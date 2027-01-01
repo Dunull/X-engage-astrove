@@ -1750,7 +1750,7 @@
     }
     badge.className = 'xee-heat-badge';
     badge.dataset.iconStyle = settings.badgeIconEnabled === false ? 'off' : (settings.badgeIconStyle || 'emoji');
-    badge.dataset.style = ['pill-solid','outline','solid','gradient','glass','terminal','ticket','stamp','bubble','underline','plain'].includes(settings.badgeStyle) ? settings.badgeStyle : 'pill-solid';
+    badge.dataset.style = ['pill-solid','outline','solid','gradient','glass','terminal','ticket','stamp','underline','plain'].includes(settings.badgeStyle) ? settings.badgeStyle : 'pill-solid';
     badge.replaceChildren();
 
     const addMetric = (kind, text, tierClass = '') => {
