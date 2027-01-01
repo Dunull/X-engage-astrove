@@ -84,15 +84,18 @@ test('exclude image-only posts option', () => {
   }
 });
 
-test('badge styles: colorful kept, old two removed, 12 new styles', () => {
+test('badge styles: colorful kept, old two removed, 12 new styles as radio chips', () => {
   const html = read('popup.html');
-  const options = [...html.matchAll(/<option value="([a-z-]+)">([^<]+)<\/option>/g)]
-    .filter((m) => ['pill-solid','outline','solid','gradient','glass','neon','terminal','ticket','stamp','bubble','underline','blackgold','candy'].includes(m[1]));
-  assert.equal(options.length, 13);
-  assert.match(html, /value="pill-solid">彩色徽章/);
+  assert.match(html, /id="badge-style-options"/);
+  assert.doesNotMatch(html, /<select id="badge-style">/);
   assert.doesNotMatch(html + read('styles.css'), /inline-classic|pill-icon/);
+  const js = read('popup.js');
+  assert.match(js, /type="radio" name="badge-style"/);
+  assert.match(js, /'pill-solid': '彩色徽章'/);
   const css = read('styles.css');
   for (const style of ['outline','solid','gradient','glass','neon','terminal','ticket','stamp','bubble','underline','blackgold','candy']) {
     assert.match(css, new RegExp(`data-style="${style}"`), style);
   }
+  // Solid must win over dark-theme translucent tier overrides.
+  assert.match(css, /data-style="solid"[^}]*background:var\(--xee-tier\) !important/);
 });

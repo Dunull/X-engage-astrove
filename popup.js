@@ -289,11 +289,24 @@ const BADGE_PREVIEW_CSS = {
   blackgold: 'background:linear-gradient(145deg,#1c1a17,#000);color:#e8c766;border:1px solid #c9a227;border-radius:999px',
   candy: 'background:repeating-linear-gradient(45deg,rgba(220,38,38,.18) 0 6px,transparent 6px 12px);color:#b91c1c;border:1px solid #dc2626;border-radius:999px',
 };
-function renderBadgePreview() {
-  const host = $('badge-preview');
+const BADGE_STYLE_LABELS = {
+  'pill-solid': '彩色徽章', outline: '描边线框', solid: '实心色块', gradient: '渐变流光',
+  glass: '毛玻璃', neon: '霓虹发光', terminal: '等宽终端', ticket: '票据虚线',
+  stamp: '印章', bubble: '圆润气泡', underline: '极简下划线', blackgold: '深邃黑金', candy: '糖果条纹',
+};
+function renderBadgeStyleOptions(selected) {
+  const host = $('badge-style-options');
   if (!host) return;
-  const style = BADGE_PREVIEW_CSS[$('badge-style').value] || BADGE_PREVIEW_CSS['pill-solid'];
-  host.innerHTML = `<span class="badge-preview-chip" style="${style}">🔥近1.2万/h</span><span class="badge-preview-chip badge-preview-average" style="${style}">均3.4千/h</span>`;
+  host.innerHTML = BADGE_STYLES.map((style) => `
+    <label class="badge-style-option">
+      <input type="radio" name="badge-style" id="badge-style-${style}" value="${style}"${style === selected ? ' checked' : ''}>
+      <span class="badge-style-name">${BADGE_STYLE_LABELS[style]}</span>
+      <span class="badge-preview-chip" style="${BADGE_PREVIEW_CSS[style]}">🔥近1.2万/h</span>
+      <span class="badge-preview-chip badge-preview-average" style="${BADGE_PREVIEW_CSS[style]}">均3.4千/h</span>
+    </label>`).join('');
+  for (const input of host.querySelectorAll('input[name="badge-style"]')) {
+    input.addEventListener('change', () => onSettingChanged(input.id, 'display', true));
+  }
 }
 
 function setValue(id, value) {
@@ -375,8 +388,7 @@ function fillForm() {
   setValue('high-reply-rate', settings.highReplyRate);
   setValue('high-retweet-rate', settings.highRetweetRate);
   setValue('high-like-rate', settings.highLikeRate);
-  setValue('badge-style', BADGE_STYLES.includes(settings.badgeStyle) ? settings.badgeStyle : 'pill-solid');
-  renderBadgePreview();
+  renderBadgeStyleOptions(BADGE_STYLES.includes(settings.badgeStyle) ? settings.badgeStyle : 'pill-solid');
   updateKeyState();
   renderTemplatePicker();
   updateProviderFields();
@@ -644,7 +656,7 @@ function buildBadgePatch() {
     highReplyRate: percentValue('high-reply-rate', 1),
     highRetweetRate: percentValue('high-retweet-rate', 0.5),
     highLikeRate: percentValue('high-like-rate', 3),
-    badgeStyle: $('badge-style').value,
+    badgeStyle: document.querySelector('input[name="badge-style"]:checked')?.value || 'pill-solid',
   };
 }
 
@@ -754,7 +766,7 @@ function onSettingChanged(id, group, immediate) {
 const AUTO_SAVE_GROUPS = {
   ai: ['ai-provider', 'ai-model', 'ai-count', 'ai-max-chars', 'ai-base-url', 'ollama-url', 'ollama-model', 'ai-key', 'system-prompt', 'prompt-template', 'prompt-text', 'temporary-chat'],
   automation: ['auto-like', 'auto-draft', 'reply-language-mode', 'reply-post-language-auto', 'reply-post-language-en', 'reply-post-language-zh', 'reply-post-language-ja', 'reply-post-language-other', 'follow-region-zh', 'follow-region-ja', 'follow-region-en', 'daily-like-limit', 'daily-reply-limit', 'full-reply-per-run-limit', 'full-reply-exclude-blue', 'full-reply-exclude-text-only', 'full-reply-exclude-image-only', 'full-reply-exclude-mutual', 'own-handles', 'blocked-user-ids', 'enter-min', 'enter-max', 'after-reply-like-min', 'after-reply-like-max', 'humanize-actions', 'human-action-min', 'human-action-max', 'human-pause-min', 'human-pause-max', 'human-idle-min', 'human-idle-max', 'auto-follow', 'follow-max-followers', 'follow-max-following', 'follow-min-ratio', 'follow-interval', 'follow-cooldown-min', 'follow-cooldown-max', 'unfollow-max-per-run'],
-  display: ['theme-mode', 'font-scale', 'leaderboard-enabled', 'leaderboard-count', 'stalled-threshold', 'trending-threshold', 'viral-threshold', 'high-reply-rate', 'high-retweet-rate', 'high-like-rate', 'badge-style'],
+  display: ['theme-mode', 'font-scale', 'leaderboard-enabled', 'leaderboard-count', 'stalled-threshold', 'trending-threshold', 'viral-threshold', 'high-reply-rate', 'high-retweet-rate', 'high-like-rate'],
 };
 
 for (const [group, ids] of Object.entries(AUTO_SAVE_GROUPS)) {
@@ -909,5 +921,3 @@ document.addEventListener('visibilitychange', () => {
     showResult(e.message || '初始化失败', 'error');
   }
 })();
-
-$('badge-style')?.addEventListener('change', renderBadgePreview);

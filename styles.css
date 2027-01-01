@@ -63,34 +63,34 @@ html[data-xee-theme="dark"] .xee-heat-metric.xee-badge--red{--xee-tier-dark:#ff9
 html[data-xee-theme="dark"] .xee-heat-metric.xee-badge--wilted{--xee-tier-dark:#e4cbd4}
 
 /* 描边线框：透明底 + 等级色描边 */
-.xee-heat-badge[data-style="outline"] .xee-heat-metric{background:transparent;border:1.5px solid var(--xee-tier);color:var(--xee-tier-dark)}
+.xee-heat-badge[data-style="outline"] .xee-heat-metric{background:transparent !important;border:1.5px solid var(--xee-tier) !important;color:var(--xee-tier-dark) !important}
 /* 实心色块：等级色满底 + 白字 */
-.xee-heat-badge[data-style="solid"] .xee-heat-metric{background:var(--xee-tier);border-color:transparent;color:#fff;box-shadow:0 1px 4px var(--xee-tier-soft)}
+.xee-heat-badge[data-style="solid"] .xee-heat-metric{background:var(--xee-tier) !important;border-color:transparent !important;color:#fff !important;box-shadow:0 1px 4px var(--xee-tier-soft) !important}
 .xee-heat-badge[data-style="solid"] .xee-heat-average{opacity:.82}
 /* 渐变流光：等级色到紫粉的渐变 */
-.xee-heat-badge[data-style="gradient"] .xee-heat-metric{background:linear-gradient(120deg,var(--xee-tier),#8b5cf6 70%,#ec4899);border-color:transparent;color:#fff;box-shadow:0 2px 8px var(--xee-tier-soft)}
+.xee-heat-badge[data-style="gradient"] .xee-heat-metric{background:linear-gradient(120deg,var(--xee-tier),#8b5cf6 70%,#ec4899) !important;border-color:transparent !important;color:#fff !important;box-shadow:0 2px 8px var(--xee-tier-soft) !important}
 .xee-heat-badge[data-style="gradient"] .xee-heat-average{opacity:.85}
 /* 毛玻璃：半透明模糊底 + 细亮边 */
-.xee-heat-badge[data-style="glass"] .xee-heat-metric{background:var(--xee-tier-soft);border:1px solid rgba(255,255,255,.55);color:var(--xee-tier-dark);backdrop-filter:blur(8px) saturate(1.6);-webkit-backdrop-filter:blur(8px) saturate(1.6);box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 2px 8px rgba(0,0,0,.08)}
-html[data-xee-theme="dark"] .xee-heat-badge[data-style="glass"] .xee-heat-metric{border-color:rgba(255,255,255,.22);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 2px 8px rgba(0,0,0,.35)}
+.xee-heat-badge[data-style="glass"] .xee-heat-metric{background:var(--xee-tier-soft) !important;border:1px solid rgba(255,255,255,.55) !important;color:var(--xee-tier-dark) !important;backdrop-filter:blur(8px) saturate(1.6);-webkit-backdrop-filter:blur(8px) saturate(1.6);box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 2px 8px rgba(0,0,0,.08) !important}
+html[data-xee-theme="dark"] .xee-heat-badge[data-style="glass"] .xee-heat-metric{border-color:rgba(255,255,255,.22) !important;box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 2px 8px rgba(0,0,0,.35) !important}
 /* 霓虹发光：深色底 + 等级色辉光字 */
-.xee-heat-badge[data-style="neon"] .xee-heat-metric{background:#14101d;border:1px solid var(--xee-tier);color:var(--xee-tier);text-shadow:0 0 6px var(--xee-tier);box-shadow:0 0 8px var(--xee-tier-soft),inset 0 0 8px var(--xee-tier-soft)}
+.xee-heat-badge[data-style="neon"] .xee-heat-metric{background:#14101d !important;border:1px solid var(--xee-tier) !important;color:var(--xee-tier) !important;text-shadow:0 0 6px var(--xee-tier) !important;box-shadow:0 0 8px var(--xee-tier-soft),inset 0 0 8px var(--xee-tier-soft) !important}
 /* 等宽终端：黑底等宽字 + 方角 */
-.xee-heat-badge[data-style="terminal"] .xee-heat-metric{background:#0d1117;border:1px solid #30363d;border-radius:4px;color:#3fb950;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-weight:600;letter-spacing:.02em}
-.xee-heat-badge[data-style="terminal"] .xee-heat-average{color:#8b949e}
+.xee-heat-badge[data-style="terminal"] .xee-heat-metric{background:#0d1117 !important;border:1px solid #30363d !important;border-radius:4px;color:#3fb950 !important;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-weight:600;letter-spacing:.02em}
+.xee-heat-badge[data-style="terminal"] .xee-heat-average{color:#8b949e !important}
 /* 票据虚线：虚线边 + 方角微圆 */
-.xee-heat-badge[data-style="ticket"] .xee-heat-metric{background:var(--xee-tier-soft);border:1.5px dashed var(--xee-tier);border-radius:6px;color:var(--xee-tier-dark)}
+.xee-heat-badge[data-style="ticket"] .xee-heat-metric{background:var(--xee-tier-soft) !important;border:1.5px dashed var(--xee-tier) !important;border-radius:6px;color:var(--xee-tier-dark) !important}
 /* 印章：双线边框 + 微倾斜 */
-.xee-heat-badge[data-style="stamp"] .xee-heat-metric{background:transparent;border:2px double var(--xee-tier);border-radius:4px;color:var(--xee-tier-dark);transform:rotate(-2deg);letter-spacing:.04em}
+.xee-heat-badge[data-style="stamp"] .xee-heat-metric{background:transparent !important;border:2px double var(--xee-tier) !important;border-radius:4px;color:var(--xee-tier-dark) !important;transform:rotate(-2deg);letter-spacing:.04em}
 /* 圆润气泡：大圆角不对称 + 柔和投影 */
-.xee-heat-badge[data-style="bubble"] .xee-heat-metric{background:var(--xee-tier-soft);border:0;border-radius:14px 14px 14px 4px;color:var(--xee-tier-dark);padding:3px 9px;box-shadow:0 3px 8px var(--xee-tier-soft)}
+.xee-heat-badge[data-style="bubble"] .xee-heat-metric{background:var(--xee-tier-soft) !important;border:0 !important;border-radius:14px 14px 14px 4px;color:var(--xee-tier-dark) !important;padding:3px 9px;box-shadow:0 3px 8px var(--xee-tier-soft) !important}
 /* 极简下划线：无底色，等级色虚线下划线 */
-.xee-heat-badge[data-style="underline"] .xee-heat-metric{background:transparent;border:0;border-bottom:2px dotted var(--xee-tier);border-radius:0;color:var(--xee-tier-dark);padding:1px 2px}
+.xee-heat-badge[data-style="underline"] .xee-heat-metric{background:transparent !important;border:0 !important;border-bottom:2px dotted var(--xee-tier) !important;border-radius:0;color:var(--xee-tier-dark) !important;padding:1px 2px}
 /* 深邃黑金：黑底金字金边 */
-.xee-heat-badge[data-style="blackgold"] .xee-heat-metric{background:linear-gradient(145deg,#1c1a17,#000);border:1px solid #c9a227;color:#e8c766;box-shadow:0 2px 6px rgba(0,0,0,.35)}
-.xee-heat-badge[data-style="blackgold"] .xee-heat-average{color:#bfa05a}
+.xee-heat-badge[data-style="blackgold"] .xee-heat-metric{background:linear-gradient(145deg,#1c1a17,#000) !important;border:1px solid #c9a227 !important;color:#e8c766 !important;box-shadow:0 2px 6px rgba(0,0,0,.35) !important}
+.xee-heat-badge[data-style="blackgold"] .xee-heat-average{color:#bfa05a !important}
 /* 糖果条纹：等级色斜纹底 */
-.xee-heat-badge[data-style="candy"] .xee-heat-metric{background:repeating-linear-gradient(45deg,var(--xee-tier-soft) 0 6px,transparent 6px 12px);border:1px solid var(--xee-tier);color:var(--xee-tier-dark)}
+.xee-heat-badge[data-style="candy"] .xee-heat-metric{background:repeating-linear-gradient(45deg,var(--xee-tier-soft) 0 6px,transparent 6px 12px) !important;border:1px solid var(--xee-tier) !important;color:var(--xee-tier-dark) !important}
 
 
 /* 互动率标签紧跟在浏览速度之后显示。 */
