@@ -74,6 +74,7 @@ const DEFAULT_SETTINGS = {
   enterPostWaitMinMs: 8000,
   enterPostWaitMaxMs: 13000,
   humanizeAutomation: true,
+  humanTypoPercent: 2,
   humanActionEveryMin: 3,
   humanActionEveryMax: 6,
   humanPauseMinMs: 8000,

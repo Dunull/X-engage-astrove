@@ -22,7 +22,7 @@
       <button class="tab" data-tab="badges">显示设置</button>
       <button class="tab" data-tab="overview">通用</button>
     </nav>
-    <label class="field settings-search-field"><span>搜索设置</span><input id="settings-search" type="search" placeholder="输入关键词过滤设置项"></label>
+    <div class="settings-search-field"><input id="settings-search" type="search" placeholder="搜索设置" aria-label="搜索设置"></div>
 
 
 
@@ -67,8 +67,7 @@
         <label class="field"><span>黑名单关键词</span><input id="blocked-keywords" type="text" placeholder="逗号分隔，含任一词不回复"></label>
         <label class="field"><span>回复后关注作者</span><span class="range-input"><input id="follow-author-percent" type="number" min="0" max="100" step="1" placeholder="0"><span class="range-unit" aria-hidden="true">%</span></span></label>
         <div class="control-row"><div><strong>定时开关</strong></div><label class="switch"><input id="schedule-enabled" type="checkbox" aria-label="定时开关"><span></span></label></div>
-        <label class="field"><span>定时开始</span><input id="schedule-start" type="time"></label>
-        <label class="field"><span>定时结束</span><input id="schedule-end" type="time"></label>
+        <div class="field range-field"><span>定时时段</span><small class="range-hint">时段内自动开启全自动回复和关注，时段外自动停止，可跨夜</small><div class="range-pair"><span class="range-input"><input id="schedule-start" type="time" aria-label="定时开始"></span><span class="range-wave" aria-hidden="true">~</span><span class="range-input"><input id="schedule-end" type="time" aria-label="定时结束"></span></div></div>
       </div>
       </div>
       <div class="feature-block">
@@ -264,6 +263,7 @@
           <div class="field range-field"><span>连续操作次数</span><small class="range-hint">自动化时用：连续做满范围内随机次数的关注/回复/点赞后，暂停一次再继续</small><div class="range-pair"><span class="range-input"><input id="human-action-min" type="number" min="1" max="50" step="1" aria-label="操作次数范围下限"><span class="range-unit" aria-hidden="true">次</span></span><span class="range-wave" aria-hidden="true">~</span><span class="range-input"><input id="human-action-max" type="number" min="1" max="50" step="1" aria-label="操作次数范围上限"><span class="range-unit" aria-hidden="true">次</span></span></div></div>
           <div class="field range-field"><span>暂停时长</span><small class="range-hint">上面触发暂停时停多久，暂停期间不做任何操作，模拟真人间歇</small><div class="range-pair"><span class="range-input"><input id="human-pause-min" type="number" min="0.01" max="3600" step="any" aria-label="暂停范围下限"><span class="range-unit" aria-hidden="true">秒</span></span><span class="range-wave" aria-hidden="true">~</span><span class="range-input"><input id="human-pause-max" type="number" min="0.01" max="3600" step="any" aria-label="暂停范围上限"><span class="range-unit" aria-hidden="true">秒</span></span></div></div>
           <div class="field range-field"><span>发呆间隔</span><small class="range-hint">自动化等待时用：每隔范围内随机时间，上下滚动页面发呆一次，不点任何按钮</small><div class="range-pair"><span class="range-input"><input id="human-idle-min" type="number" min="0.01" max="86400" step="any" aria-label="空闲范围下限"><span class="range-unit" aria-hidden="true">秒</span></span><span class="range-wave" aria-hidden="true">~</span><span class="range-input"><input id="human-idle-max" type="number" min="0.01" max="86400" step="any" aria-label="空闲范围上限"><span class="range-unit" aria-hidden="true">秒</span></span></div></div>
+          <label class="field"><span>输入错误概率</span><span class="range-input"><input id="human-typo-percent" type="number" min="0" max="100" step="0.1"><span class="range-unit" aria-hidden="true">%</span></span></label>
           <div class="field range-field"><span>打开回复框</span><small class="range-hint">全自动回复进入帖子后，先等范围内随机时长，再打开回复框生成回复</small><div class="range-pair"><span class="range-input"><input id="enter-min" type="number" min="0.01" max="3600" step="any" aria-label="打开回复框范围下限"><span class="range-unit" aria-hidden="true">秒</span></span><span class="range-wave" aria-hidden="true">~</span><span class="range-input"><input id="enter-max" type="number" min="0.01" max="3600" step="any" aria-label="打开回复框范围上限"><span class="range-unit" aria-hidden="true">秒</span></span></div></div>
           <div class="field range-field"><span>自动点赞等待</span><small class="range-hint">回复后自动点赞前，随机等待的时长，避免回复完立刻点赞</small><div class="range-pair"><span class="range-input"><input id="after-reply-like-min" type="number" min="0.01" max="3600" step="any" aria-label="自动点赞等待范围下限"><span class="range-unit" aria-hidden="true">秒</span></span><span class="range-wave" aria-hidden="true">~</span><span class="range-input"><input id="after-reply-like-max" type="number" min="0.01" max="3600" step="any" aria-label="自动点赞等待范围上限"><span class="range-unit" aria-hidden="true">秒</span></span></div></div>
           <div class="field range-field"><span>回复点赞后等待</span><small class="range-hint">回复发送并点赞完成后，停留范围内随机时长再返回主页</small><div class="range-pair"><span class="range-input"><input id="full-reply-after-done-min" type="number" min="0.01" max="3600" step="any" aria-label="回复点赞后等待范围下限"><span class="range-unit" aria-hidden="true">秒</span></span><span class="range-wave" aria-hidden="true">~</span><span class="range-input"><input id="full-reply-after-done-max" type="number" min="0.01" max="3600" step="any" aria-label="回复点赞后等待范围上限"><span class="range-unit" aria-hidden="true">秒</span></span></div></div>

@@ -64,6 +64,7 @@
     enterPostWaitMinMs: 8000,
     enterPostWaitMaxMs: 13000,
     humanizeAutomation: true,
+  humanTypoPercent: 2,
     humanActionEveryMin: 3,
     humanActionEveryMax: 6,
     humanPauseMinMs: 8000,
@@ -3419,6 +3420,36 @@
     }, 60000);
     if (!response?.ok) throw new Error(response?.error || 'AI 生成失败');
     return parseCandidates(response.text).slice(0, count);
+  }
+
+
+  const TYPO_NEIGHBORS = { q:'wa', w:'qeas', e:'wrds', r:'etdf', t:'ryfg', y:'tugh', u:'yijh', i:'uojk', o:'ipkl', p:'ol', a:'qwsz', s:'awedxz', d:'serfcx', f:'drtgcv', g:'ftyhvb', h:'gyujnb', j:'huikmn', k:'jiolm', l:'kop', z:'asx', x:'zsdc', c:'xdfv', v:'cfgb', b:'vghn', n:'bhjm', m:'njk',
+    'は':'わ', 'わ':'は', 'を':'お', 'お':'を', 'づ':'ず', 'ず':'づ', 'ぢ':'じ', 'じ':'ぢ', 'っ':'つ', 'ゃ':'や', 'ゅ':'ゆ', 'ょ':'よ', 'ー':'-' };
+  function maybeHumanTypo(text) {
+    const percent = Number(settings.humanTypoPercent);
+    const chance = Number.isFinite(percent) ? Math.max(0, Math.min(100, percent)) : 2;
+    if (!chance || settings.humanizeAutomation === false) return text;
+    if (Math.random() * 100 >= chance) return text;
+    const chars = [...String(text || '')];
+    if (chars.length < 4) return text;
+    const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+    const types = ['neighbor', 'space', 'swap', 'duplicate', 'drop', 'neighbor', 'space'];
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      const type = pick(types);
+      const i = 1 + Math.floor(Math.random() * (chars.length - 2));
+      const out = chars.slice();
+      if (type === 'neighbor') {
+        const nb = TYPO_NEIGHBORS[out[i].toLowerCase()];
+        if (!nb) continue;
+        out[i] = pick([...nb]);
+      } else if (type === 'space') out.splice(i, 0, ' ');
+      else if (type === 'swap') { if (out[i] === out[i + 1]) continue; [out[i], out[i + 1]] = [out[i + 1], out[i]]; }
+      else if (type === 'duplicate') out.splice(i, 0, out[i]);
+      else if (type === 'drop') { if (/[\s、。！？!?]/.test(out[i])) continue; out.splice(i, 1); }
+      const result = out.join('');
+      if (result !== text) return result;
+    }
+    return text;
   }
 
   async function generateCandidates(article, template, requestedCount = settings.aiReplyCount, { postTextOverride = '' } = {}) {
