@@ -22,6 +22,7 @@
       <button class="tab" data-tab="badges">显示设置</button>
       <button class="tab" data-tab="overview">通用</button>
     </nav>
+    <label class="field settings-search-field"><span>搜索设置</span><input id="settings-search" type="search" placeholder="输入关键词过滤设置项"></label>
 
 
 
@@ -62,6 +63,12 @@
           <label><input id="full-reply-exclude-image-only" type="checkbox" value="image-only"><span>纯图片帖子</span></label>
           <label><input id="full-reply-exclude-mutual" type="checkbox" value="mutual"><span>求互关话题</span></label>
         </div></div>
+        <label class="field"><span>只回复高热帖</span><span class="range-input"><input id="min-heat-per-hour" type="number" min="0" step="100" placeholder="0"><span class="range-unit" aria-hidden="true">/小时</span></span></label>
+        <label class="field"><span>黑名单关键词</span><input id="blocked-keywords" type="text" placeholder="逗号分隔，含任一词不回复"></label>
+        <label class="field"><span>回复后关注作者</span><span class="range-input"><input id="follow-author-percent" type="number" min="0" max="100" step="1" placeholder="0"><span class="range-unit" aria-hidden="true">%</span></span></label>
+        <div class="control-row"><div><strong>定时开关</strong></div><label class="switch"><input id="schedule-enabled" type="checkbox" aria-label="定时开关"><span></span></label></div>
+        <label class="field"><span>定时开始</span><input id="schedule-start" type="time"></label>
+        <label class="field"><span>定时结束</span><input id="schedule-end" type="time"></label>
       </div>
       </div>
       <div class="feature-block">
@@ -198,10 +205,33 @@
           <div class="overview-status-row"><span>当前 AI 服务</span><strong id="overview-ai-provider">X 内置 Grok</strong></div>
           <div class="overview-status-row"><span>界面主题</span><strong id="overview-theme">跟随系统</strong></div>
           <div class="overview-status-row"><span>本页热度榜</span><strong id="overview-leaderboard">开启</strong></div>
+          <div class="overview-status-row"><span>今日剩余额度</span><strong id="overview-remaining-quota">—</strong></div>
+          <div class="overview-status-row"><span>下一条回复预计</span><strong id="overview-next-reply">—</strong></div>
+          <div class="overview-status-row"><span>异常提醒</span><strong id="overview-alert" style="color:#dc2626">无</strong></div>
         </div>
       </section>
 
     
+      <div class="settings-card automation-card">
+        <span class="card-title">近 7 天数据</span>
+        <div id="daily-history-list">暂无数据</div>
+      </div>
+      <div class="settings-card automation-card">
+        <span class="card-title">设置档与备份</span>
+        <label class="field"><span>设置档名称</span><input id="profile-name" type="text" placeholder="例如：日区号 / 中文号"></label>
+        <label class="field"><span>已保存设置档</span><select id="profile-select"></select></label>
+        <div class="button-row">
+          <button class="button button-secondary" id="profile-save" type="button">保存为设置档</button>
+          <button class="button button-secondary" id="profile-apply" type="button">切换到此档</button>
+          <button class="button button-secondary" id="profile-delete" type="button">删除此档</button>
+        </div>
+        <div class="button-row">
+          <button class="button button-secondary" id="settings-export" type="button">导出设置 JSON</button>
+          <button class="button button-secondary" id="settings-import-button" type="button">导入设置 JSON</button>
+          <input id="settings-import-file" type="file" accept="application/json,.json" hidden>
+        </div>
+        <div class="test-result" id="profile-feedback" hidden></div>
+      </div>
       <div class="settings-card automation-card">
         <span class="card-title">AI 生成设置</span>
       <label class="field"><span>生成服务</span><select id="ai-provider">
@@ -250,7 +280,7 @@
           <div><strong>请求</strong><pre id="last-request">尚无记录</pre></div>
           <div><strong>响应</strong><pre id="last-response">尚无记录</pre></div>
         </section>
-        <section class="logs-panel" id="logs-panel" hidden><div class="logs-title"><strong>运行日志</strong><button id="close-logs" class="text-button" type="button">收起</button></div><pre id="logs-content">暂无日志</pre></section>
+        <section class="logs-panel" id="logs-panel" hidden><div class="logs-title"><strong>运行日志</strong><select id="logs-filter" aria-label="日志分类"><option value="all">全部</option><option value="reply">回复</option><option value="follow">关注</option><option value="clean">清理</option><option value="error">错误</option></select><button id="close-logs" class="text-button" type="button">收起</button></div><pre id="logs-content">暂无日志</pre></section>
       </section>
     </section>
 

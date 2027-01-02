@@ -55,6 +55,15 @@
           if (res?.ok) postToMain({ type: 'XEE_PAGE_AUTOMATION_SYNC', status: res.status || {} });
         })
         .catch((e) => console.warn('[XEE bridge] stop page automation failed', e));
+    } else if (d.type === 'XEE_PAGE_AUTOMATION_SET') {
+      // 定时开关批量开/关本页自动化。
+      ext.runtime.sendMessage({ type: 'XEE_SET_PAGE_AUTOMATION', status: d.status || {} })
+        .then((res) => {
+          if (res?.ok) postToMain({ type: 'XEE_PAGE_AUTOMATION_SYNC', status: res.status || {} });
+        })
+        .catch((e) => console.warn('[XEE bridge] set page automation failed', e));
+    } else if (d.type === 'XEE_RUNTIME_STATUS') {
+      ext.runtime.sendMessage({ type: 'XEE_RUNTIME_STATUS', nextReplyAt: Number(d.nextReplyAt) || 0, alert: String(d.alert || '').slice(0, 300) }).catch(() => {});
     } else if (d.type === 'XEE_AI_GENERATE') {
       const requestId = d.requestId || `r${Date.now()}`;
       ext.runtime.sendMessage({ type: 'XEE_AI_GENERATE', payload: d.payload || {} })

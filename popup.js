@@ -44,6 +44,12 @@ const DEFAULTS = {
   cleanReplyDailyMax: 80,
   cleanReplyIntervalMinSec: 3,
   cleanReplyIntervalMaxSec: 20,
+  scheduleEnabled: false,
+  scheduleStart: '09:00',
+  scheduleEnd: '23:00',
+  minHeatPerHour: 0,
+  blockedKeywords: '',
+  followAuthorAfterReplyPercent: 0,
   fullReplyExclude: ['non-blue', 'text-only', 'image-only', 'mutual'],
   afterReplyLikeWaitMinMs: 2000,
   afterReplyLikeWaitMaxMs: 5000,
@@ -364,7 +370,7 @@ function setDurationValue(id, value, divisor) {
   setValue(id, String(Number(duration.toPrecision(12))));
 }
 
-function fillForm() {
+function fillForm({ markLoaded = true } = {}) {
   setValue('ai-provider', settings.aiProvider);
   setValue('ai-model', settings.aiModel);
   setValue('ai-count', settings.aiReplyCount);
@@ -398,6 +404,12 @@ function fillForm() {
   setValue('full-reply-exclude-text-only', fullReplyExclude.has('text-only'));
   setValue('full-reply-exclude-image-only', fullReplyExclude.has('image-only'));
   setValue('full-reply-exclude-mutual', fullReplyExclude.has('mutual'));
+  setValue('min-heat-per-hour', settings.minHeatPerHour ?? 0);
+  setValue('blocked-keywords', settings.blockedKeywords || '');
+  setValue('follow-author-percent', settings.followAuthorAfterReplyPercent ?? 0);
+  setValue('schedule-enabled', settings.scheduleEnabled === true);
+  setValue('schedule-start', settings.scheduleStart || '09:00');
+  setValue('schedule-end', settings.scheduleEnd || '23:00');
   setValue('own-handles', settings.ownHandles);
   setValue('blocked-user-ids', settings.blockedUserIds);
   setDurationValue('enter-min', settings.enterPostWaitMinMs, 1000);
@@ -440,7 +452,7 @@ function fillForm() {
   renderTemplatePicker();
   updateProviderFields();
   updateOverviewStatus();
-  settingsLoaded = true;
+  if (markLoaded) settingsLoaded = true;
   updateSaveIndicator();
 }
 
@@ -659,6 +671,12 @@ function buildAutomationPatch() {
       $('full-reply-exclude-image-only').checked ? 'image-only' : '',
       $('full-reply-exclude-mutual').checked ? 'mutual' : '',
     ].filter(Boolean),
+    minHeatPerHour: Math.max(0, Number($('min-heat-per-hour').value) || 0),
+    blockedKeywords: $('blocked-keywords').value.trim(),
+    followAuthorAfterReplyPercent: Math.max(0, Math.min(100, Number($('follow-author-percent').value) || 0)),
+    scheduleEnabled: $('schedule-enabled').checked,
+    scheduleStart: /^\d{2}:\d{2}$/.test($('schedule-start').value) ? $('schedule-start').value : '09:00',
+    scheduleEnd: /^\d{2}:\d{2}$/.test($('schedule-end').value) ? $('schedule-end').value : '23:00',
     ownHandles: $('own-handles').value.trim(),
     blockedUserIds: $('blocked-user-ids').value.trim(),
     enterPostWaitMinMs: seconds('enter-min', 8000),
@@ -771,6 +789,13 @@ const SETTING_TOOLTIPS = {
   'high-retweet-rate': '转推率达到此百分比显示高传播标签',
   'high-like-rate': '点赞率达到此百分比显示高喜爱标签',
   'badge-icon-enabled': '热度徽章是否显示图标',
+  'min-heat-per-hour': '只回复热度达到此浏览/小时的帖子，0 为关闭',
+  'blocked-keywords': '帖子正文含任一关键词就不回复，逗号分隔',
+  'follow-author-percent': '全自动回复成功后，按此概率关注作者，0 为关闭',
+  'schedule-enabled': '开启后时段内自动开全自动回复+关注，时段外自动停止',
+  'schedule-start': '定时开关开始时间',
+  'schedule-end': '定时开关结束时间，可跨夜（如 23:00 到 02:00）',
+  'settings-search': '输入关键词过滤设置项并跳到对应分组',
 };
 function applySettingTooltips() {
   for (const [id, tip] of Object.entries(SETTING_TOOLTIPS)) {
@@ -877,7 +902,7 @@ function onSettingChanged(id, group, immediate) {
 
 const AUTO_SAVE_GROUPS = {
   ai: ['ai-provider', 'ai-model', 'ai-count', 'ai-max-chars-min', 'ai-max-chars-max', 'ai-base-url', 'ollama-url', 'ollama-model', 'ai-key', 'system-prompt', 'prompt-template', 'prompt-text', 'temporary-chat'],
-  automation: ['auto-like', 'auto-draft', 'reply-language-mode', 'reply-post-language-auto', 'reply-post-language-en', 'reply-post-language-zh', 'reply-post-language-ja', 'follow-region-zh', 'follow-region-ja', 'follow-region-en', 'daily-like-limit', 'daily-reply-limit', 'full-reply-interval-min', 'full-reply-interval-max', 'full-reply-exclude-blue', 'full-reply-exclude-text-only', 'full-reply-exclude-image-only', 'full-reply-exclude-mutual', 'own-handles', 'blocked-user-ids', 'enter-min', 'enter-max', 'after-reply-like-min', 'after-reply-like-max', 'humanize-actions', 'human-action-min', 'human-action-max', 'human-pause-min', 'human-pause-max', 'human-idle-min', 'human-idle-max', 'auto-follow', 'follow-max-followers', 'follow-max-following', 'follow-min-ratio', 'follow-interval', 'follow-cooldown-min', 'follow-cooldown-max', 'unfollow-max-per-run', 'clean-reply-days-ago', 'clean-reply-daily-max', 'clean-reply-include-nested', 'clean-reply-interval-min', 'clean-reply-interval-max'],
+  automation: ['auto-like', 'auto-draft', 'reply-language-mode', 'reply-post-language-auto', 'reply-post-language-en', 'reply-post-language-zh', 'reply-post-language-ja', 'follow-region-zh', 'follow-region-ja', 'follow-region-en', 'daily-like-limit', 'daily-reply-limit', 'full-reply-interval-min', 'full-reply-interval-max', 'full-reply-exclude-blue', 'full-reply-exclude-text-only', 'full-reply-exclude-image-only', 'full-reply-exclude-mutual', 'own-handles', 'blocked-user-ids', 'enter-min', 'enter-max', 'after-reply-like-min', 'after-reply-like-max', 'humanize-actions', 'human-action-min', 'human-action-max', 'human-pause-min', 'human-pause-max', 'human-idle-min', 'human-idle-max', 'auto-follow', 'follow-max-followers', 'follow-max-following', 'follow-min-ratio', 'follow-interval', 'follow-cooldown-min', 'follow-cooldown-max', 'unfollow-max-per-run', 'clean-reply-days-ago', 'clean-reply-daily-max', 'clean-reply-include-nested', 'clean-reply-interval-min', 'clean-reply-interval-max', 'min-heat-per-hour', 'blocked-keywords', 'follow-author-percent', 'schedule-enabled', 'schedule-start', 'schedule-end'],
   display: ['theme-mode', 'font-scale', 'leaderboard-enabled', 'leaderboard-count', 'stalled-threshold', 'trending-threshold', 'viral-threshold', 'high-reply-rate', 'high-retweet-rate', 'high-like-rate', 'badge-icon-enabled'],
 };
 
@@ -964,6 +989,15 @@ async function refreshStatus() {
     $('follow-count').textContent = String(status.followCount || 0);
     followCooldownUntil = Math.max(followCooldownUntil, Number(status.followCooldownUntil) || 0);
     renderFollowCooldown();
+    renderDailyHistory(status.dailyHistory || {});
+    const replyLeft = Math.max(0, (Number(settings.dailyReplyLimit) || 100) - (status.replyCount || 0));
+    const likeLeft = Math.max(0, (Number(settings.dailyLikeLimit) || 100) - (status.likeCount || 0));
+    $('overview-remaining-quota').textContent = `回复剩 ${replyLeft} · 点赞剩 ${likeLeft} · 关注无上限`;
+    const nextReplyAt = Number(status.runtimeStatus?.nextReplyAt) || 0;
+    $('overview-next-reply').textContent = nextReplyAt > Date.now()
+      ? new Date(nextReplyAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+      : '—';
+    $('overview-alert').textContent = status.runtimeStatus?.alert || '无';
     $('last-request').textContent = status.lastAiReq || '尚无记录';
     $('last-response').textContent = status.lastAiResp || '尚无记录';
     const tab = await activeTab();
@@ -1006,7 +1040,8 @@ $('view-logs').addEventListener('click', async () => {
   if (panel.hidden) return;
   try {
     const { logs = [] } = await ext.storage.local.get(['logs']);
-    $('logs-content').textContent = logs.length ? logs.join('\n') : '暂无日志';
+    cachedLogs = logs;
+    renderLogs();
   } catch (_) { $('logs-content').textContent = '读取日志失败'; }
 });
 $('close-logs').addEventListener('click', () => {
@@ -1029,8 +1064,146 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') void flushPendingAutoSaves();
 });
 
+function renderDailyHistory(history) {
+  const host = $('daily-history-list');
+  if (!host) return;
+  const rows = [];
+  const maxTotal = Math.max(1, ...Object.values(history).map((d) => (d.reply || 0) + (d.like || 0) + (d.follow || 0) + (d.delete || 0)));
+  for (let offset = 6; offset >= 0; offset -= 1) {
+    const date = new Date(Date.now() - offset * 86400000);
+    const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+    const d = history[key] || {};
+    const total = (d.reply || 0) + (d.like || 0) + (d.follow || 0) + (d.delete || 0);
+    const bar = '█'.repeat(Math.round((total / maxTotal) * 12));
+    rows.push(`${key.slice(5)} 回复${d.reply || 0} 点赞${d.like || 0} 关注${d.follow || 0} 删除${d.delete || 0} ${bar}`);
+  }
+  host.textContent = rows.join('\n');
+  host.style.whiteSpace = 'pre-line';
+}
+
+// 设置档与导出/导入：不含 API Key。
+function settingsWithoutKey(source) {
+  const out = {};
+  for (const key of Object.keys(DEFAULTS)) {
+    if (source && source[key] !== undefined) out[key] = source[key];
+  }
+  return out;
+}
+function profileFeedback(message, kind = 'success') {
+  const node = $('profile-feedback');
+  node.hidden = false;
+  node.dataset.kind = kind;
+  node.textContent = message;
+}
+async function refreshProfileSelect() {
+  const { settingsProfiles = {} } = await ext.storage.local.get(['settingsProfiles']);
+  const select = $('profile-select');
+  select.replaceChildren();
+  for (const name of Object.keys(settingsProfiles)) {
+    const option = document.createElement('option');
+    option.value = name;
+    option.textContent = name;
+    select.appendChild(option);
+  }
+  return settingsProfiles;
+}
+$('profile-save').addEventListener('click', async () => {
+  const name = $('profile-name').value.trim() || $('profile-select').value;
+  if (!name) { profileFeedback('先输入设置档名称', 'error'); return; }
+  await flushPendingAutoSaves();
+  const profiles = await refreshProfileSelect();
+  profiles[name] = settingsWithoutKey(settings);
+  await ext.storage.local.set({ settingsProfiles: profiles });
+  await refreshProfileSelect();
+  $('profile-select').value = name;
+  profileFeedback(`已保存设置档「${name}」（不含 API Key）`);
+});
+$('profile-apply').addEventListener('click', async () => {
+  const name = $('profile-select').value;
+  const profiles = await refreshProfileSelect();
+  if (!name || !profiles[name]) { profileFeedback('没有可切换的设置档', 'error'); return; }
+  await savePatch(settingsWithoutKey(profiles[name]));
+  await loadSettings();
+  profileFeedback(`已切换到设置档「${name}」`);
+});
+$('profile-delete').addEventListener('click', async () => {
+  const name = $('profile-select').value;
+  const profiles = await refreshProfileSelect();
+  if (!name || !profiles[name]) { profileFeedback('没有可删除的设置档', 'error'); return; }
+  delete profiles[name];
+  await ext.storage.local.set({ settingsProfiles: profiles });
+  await refreshProfileSelect();
+  profileFeedback(`已删除设置档「${name}」`);
+});
+$('settings-export').addEventListener('click', async () => {
+  await flushPendingAutoSaves();
+  const blob = new Blob([JSON.stringify(settingsWithoutKey(settings), null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'x-engage-settings.json';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  profileFeedback('已导出设置 JSON（不含 API Key）');
+});
+$('settings-import-button').addEventListener('click', () => $('settings-import-file').click());
+$('settings-import-file').addEventListener('change', async () => {
+  const file = $('settings-import-file').files?.[0];
+  if (!file) return;
+  try {
+    const parsed = JSON.parse(await file.text());
+    const patch = settingsWithoutKey(parsed?.settings || parsed);
+    if (!Object.keys(patch).length) throw new Error('文件里没有可导入的设置');
+    await savePatch(patch);
+    await loadSettings();
+    profileFeedback('已导入设置（API Key 未改动）');
+  } catch (error) {
+    profileFeedback(`导入失败：${error.message || String(error)}`, 'error');
+  } finally {
+    $('settings-import-file').value = '';
+  }
+});
+
+// 设置搜索：过滤设置项并自动切到含匹配的分组，清空恢复。
+$('settings-search').addEventListener('input', () => {
+  const query = $('settings-search').value.trim().toLowerCase();
+  const items = document.querySelectorAll('.tab-panel .field, .tab-panel .control-row');
+  if (!query) {
+    items.forEach((item) => { item.style.display = ''; });
+    updateProviderFields();
+    return;
+  }
+  let firstPanel = null;
+  items.forEach((item) => {
+    const match = item.textContent.toLowerCase().includes(query)
+      || Array.from(item.querySelectorAll('input, select, textarea')).some((el) => el.id.toLowerCase().includes(query));
+    item.style.display = match ? '' : 'none';
+    if (match && !firstPanel) firstPanel = item.closest('.tab-panel');
+  });
+  if (firstPanel) activateTab(firstPanel.id.replace('tab-', ''));
+});
+
+// 日志分类筛选。
+let cachedLogs = [];
+function renderLogs() {
+  const category = $('logs-filter').value;
+  const patterns = {
+    reply: /回复/,
+    follow: /关注/,
+    clean: /清理|删除/,
+    error: /失败|异常|错误|限流|卡住|提醒/,
+  };
+  const lines = category === 'all' ? cachedLogs : cachedLogs.filter((line) => patterns[category]?.test(line));
+  $('logs-content').textContent = lines.length ? lines.join('\n') : '暂无日志';
+}
+$('logs-filter').addEventListener('change', renderLogs);
+
 (async () => {
   try {
+    // 先用默认值立即渲染，再异步加载存储覆盖，面板打开不空白等待。
+    templateList = DEFAULTS.aiPromptTemplates.map((item) => ({ ...item }));
+    fillForm({ markLoaded: false });
+    void refreshProfileSelect();
     await loadSettings();
     await refreshStatus();
   } catch (e) {

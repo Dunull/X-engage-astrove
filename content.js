@@ -49,6 +49,12 @@
     cleanReplyDailyMax: 80,
   cleanReplyIntervalMinSec: 3,
   cleanReplyIntervalMaxSec: 20,
+  scheduleEnabled: false,
+  scheduleStart: '09:00',
+  scheduleEnd: '23:00',
+  minHeatPerHour: 0,
+  blockedKeywords: '',
+  followAuthorAfterReplyPercent: 0,
     fullReplyExclude: ['non-blue', 'text-only', 'image-only', 'mutual'],
     afterReplyLikeWaitMinMs: 2000,
     afterReplyLikeWaitMaxMs: 5000,
@@ -220,9 +226,39 @@
     return Math.min(60000, 1000 * (2 ** Math.min(6, count - 1)));
   }
 
+  // 异常提醒与限流降速：连续失败计数、限流倍率（回复间隔乘倍率，成功后清零）。
+  let consecutiveAutomationFailures = 0;
+  let rateLimitMultiplier = 1;
+  let automationAlertText = '';
+  const RATE_LIMIT_TEXT_RE = /rate[\s_-]?limit|too many requests|try again later|temporarily (?:blocked|limited)|限流|请求过多|請求過多|操作频繁|操作頻繁|稍后.*再试|稍後.*再試/i;
+  function publishRuntimeStatus() {
+    let nextReplyAt = 0;
+    try { nextReplyAt = Number(sessionStorage.getItem('xee-full-reply-next-at-v1')) || 0; } catch (_) {}
+    bridgeSend('XEE_RUNTIME_STATUS', { nextReplyAt, alert: automationAlertText });
+  }
+  function noteAutomationSuccess() {
+    if (consecutiveAutomationFailures || rateLimitMultiplier !== 1 || automationAlertText) {
+      consecutiveAutomationFailures = 0;
+      rateLimitMultiplier = 1;
+      automationAlertText = '';
+      publishRuntimeStatus();
+    }
+  }
   function noteAutomationFailure(feature, error, stateName = 'backoff') {
     const state = automationFeatureState(feature);
     if (!state) return;
+    consecutiveAutomationFailures += 1;
+    const errorText = String(error?.message || error || '');
+    if (RATE_LIMIT_TEXT_RE.test(errorText)) {
+      rateLimitMultiplier = Math.min(8, rateLimitMultiplier * 2);
+      automationAlertText = `检测到限流，回复间隔已自动拉长 ${rateLimitMultiplier} 倍`;
+      bridgeSend('XEE_LOG', { line: `异常提醒：${automationAlertText}（${errorText.slice(0, 120)}）` });
+      publishRuntimeStatus();
+    } else if (consecutiveAutomationFailures >= 3) {
+      automationAlertText = `自动化连续失败 ${consecutiveAutomationFailures} 次：${errorText.slice(0, 120)}`;
+      bridgeSend('XEE_LOG', { line: `异常提醒：${automationAlertText}` });
+      publishRuntimeStatus();
+    }
     state.failures += 1;
     state.lastError = String(error?.message || error || '未知错误').slice(0, 300);
     state.nextAllowedAt = Date.now() + automationBackoffMs(state.failures);
@@ -626,6 +662,9 @@
       scheduleComposerAiInjection();
       refreshComposerAiButtonModes();
       startAutomationLoop();
+      lastScheduleCheckAt = 0;
+      checkScheduleAutomation();
+      publishRuntimeStatus();
       // 新设置已到达，启动刚开启时延迟的自动化流程（确保读到新值）。
       flushPendingAutomationEnable();
     } else if (message.type === 'XEE_PAGE_AUTOMATION_SYNC') {
@@ -2750,6 +2789,7 @@
     const entries = [];
     const seen = new Set();
     let articleCount = 0;
+    const eligibleCandidates = [];
     for (const article of topLevelArticles()) {
       if (!article.isConnected || article.getClientRects().length === 0) continue;
       const id = getTweetId(article);
@@ -3100,8 +3140,22 @@
 
   function fullReplyExclusionReason(article) {
     const exclusions = new Set(Array.isArray(settings.fullReplyExclude) ? settings.fullReplyExclude : []);
-    if (!exclusions.size) return '';
     const data = tweetDataStore.get(String(getTweetId(article) || '')) || getTweetDataForArticle(article, getTweetId(article));
+    const postTextForFilter = String(data?.text || getPostText(article) || '');
+    // 黑名单关键词：正文含任一词不回复。
+    const blockedKeywords = String(settings.blockedKeywords || '')
+      .split(/[,，、\n]/).map((word) => word.trim().toLowerCase()).filter(Boolean);
+    const hitKeyword = blockedKeywords.find((word) => postTextForFilter.toLowerCase().includes(word));
+    if (hitKeyword) return `正文含黑名单关键词「${hitKeyword}」`;
+    // 只回复高热帖：热度 velocity 低于阈值跳过；无热度数据明确跳过并写日志原因。
+    const minHeat = Math.max(0, Number(settings.minHeatPerHour) || 0);
+    if (minHeat > 0) {
+      const heat = computeHeat(data);
+      const velocity = heat && Number.isFinite(heat.velocity) ? heat.velocity : null;
+      if (velocity === null) return `热度数据不足，无法确认达到只回复高热帖阈值 ${minHeat}/小时`;
+      if (velocity < minHeat) return `热度 ${Math.round(velocity)}/小时低于只回复高热帖阈值 ${minHeat}/小时`;
+    }
+    if (!exclusions.size) return '';
     // 「排除非蓝 V 作者」：勾选后只处理蓝 V 作者，跳过非蓝 V。
     // 旧值 'blue'（排除蓝 V）由 background 迁移时移除，不在这里兼容，
     // 避免同一值在新旧文案下含义相反。
@@ -3270,6 +3324,76 @@
     return normalizeGeneratedCandidates(values);
   }
 
+  // 回复质量过滤：太短、与最近已发重复、含链接/广告词/求互关话术的候选过滤掉。
+  const recentSentReplies = [];
+  function rememberSentReply(text) {
+    const value = String(text || '').trim();
+    if (!value) return;
+    recentSentReplies.push(value);
+    while (recentSentReplies.length > 20) recentSentReplies.shift();
+  }
+  const REPLY_AD_RE = /https?:\/\/|www\.|\.com\b|\.jp\b|免费领|免費領|点击领取|點擊領取|加微信|加賴|加line|telegram|whatsapp|onlyfans|刷粉|买粉|買粉|代刷|互关|互關|互粉|回关|回關|フォロバ|相互フォロー|follow\s*back|followback|f4f/i;
+  function replyQualityRejectReason(text) {
+    const value = String(text || '').trim();
+    const { min } = replyCharsRange();
+    if (value.length < 5 || value.length < Math.floor(min / 2)) return `太短（${value.length}字）`;
+    if (REPLY_AD_RE.test(value)) return '含链接/广告词/求互关话术';
+    const normalized = value.replace(/[\s\p{P}\p{S}]/gu, '').toLowerCase();
+    if (recentSentReplies.some((sent) => sent.replace(/[\s\p{P}\p{S}]/gu, '').toLowerCase() === normalized)) {
+      return '与最近已发回复重复';
+    }
+    return '';
+  }
+  function filterReplyCandidates(candidates) {
+    const kept = [];
+    const rejected = [];
+    for (const candidate of candidates || []) {
+      const reason = replyQualityRejectReason(candidate);
+      if (reason) rejected.push(reason);
+      else kept.push(candidate);
+    }
+    return { kept, rejected };
+  }
+  // 候选打分：字数在范围内、无链接广告、与帖子词重叠多者优先。
+  function scoreReplyCandidate(text, postText) {
+    const value = String(text || '');
+    const { min, max } = replyCharsRange();
+    let score = 0;
+    if (value.length >= min && value.length <= max) score += 40;
+    else score -= Math.min(40, Math.abs(value.length - (value.length < min ? min : max)));
+    if (!REPLY_AD_RE.test(value)) score += 20;
+    const postWords = new Set(String(postText || '').toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) || []);
+    const words = value.toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) || [];
+    score += Math.min(30, words.filter((word) => postWords.has(word)).length * 6);
+    // 中日文无空格：用二字片段重叠补充。
+    const postBigrams = new Set();
+    const compactPost = String(postText || '').replace(/\s/g, '');
+    for (let i = 0; i + 1 < compactPost.length; i += 1) postBigrams.add(compactPost.slice(i, i + 2));
+    const compact = value.replace(/\s/g, '');
+    let overlap = 0;
+    for (let i = 0; i + 1 < compact.length; i += 1) if (postBigrams.has(compact.slice(i, i + 2))) overlap += 1;
+    score += Math.min(20, overlap);
+    return score;
+  }
+  function rankReplyCandidates(candidates, postText) {
+    return [...(candidates || [])]
+      .map((text, index) => ({ text, index, score: scoreReplyCandidate(text, postText) }))
+      .sort((a, b) => b.score - a.score || a.index - b.index)
+      .map((item) => item.text);
+  }
+  // 生成失败自动重试 1 次（间隔 2 秒）再抛错。
+  async function generateCandidatesOnceWithRetry(article, template, count, postText, language, supplementNote = '') {
+    try {
+      return await generateCandidatesOnce(article, template, count, postText, language, supplementNote);
+    } catch (error) {
+      automationHeartbeatCurrent();
+      bridgeSend('XEE_LOG', { line: `AI 生成失败，2 秒后自动重试 1 次：${error.message || String(error)}` });
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      automationHeartbeatCurrent();
+      return generateCandidatesOnce(article, template, count, postText, language, supplementNote);
+    }
+  }
+
   async function generateCandidatesOnce(article, template, count, postText, language, supplementNote = '') {
     const outputLanguageRule = replyLanguageInstruction(language);
     if (settings.aiProvider === 'x-grok') {
@@ -3303,7 +3427,7 @@
     if (!postText) throw new Error('没有读取到帖子正文');
     const count = Math.max(1, Math.min(10, Number(requestedCount) || 5));
     const language = detectPostLanguage(article);
-    let candidates = await generateCandidatesOnce(article, template, count, postText, language);
+    let candidates = await generateCandidatesOnceWithRetry(article, template, count, postText, language);
     // 模型仍可能少给（例如只回 1 条）。按缺口补生成，最多再试 2 次，
     // 并明确要求与已有候选不重复，直到凑齐设置条数或尝试用尽。
     for (let attempt = 0; candidates.length < count && attempt < 2; attempt += 1) {
@@ -3312,7 +3436,7 @@
       const supplementNote = `\n\n【补生成】上一轮只生成了 ${candidates.length} 条，还差 ${missing} 条。请再生成恰好 ${missing} 条新的候选回复，每条单独放在一个代码块中，不要与以下已有候选重复或意思雷同：\n${candidates.map((item) => `- ${item}`).join('\n')}`;
       let extra = [];
       try {
-        extra = await generateCandidatesOnce(article, template, missing, postText, language, supplementNote);
+        extra = await generateCandidatesOnceWithRetry(article, template, missing, postText, language, supplementNote);
       } catch (_) {
         break; // 补生成失败不丢已有候选
       }
@@ -3321,7 +3445,19 @@
       candidates = merged.slice(0, count);
     }
     if (!candidates.length) throw new Error('AI 返回内容中没有解析到候选回复');
-    return candidates.slice(0, count);
+    // 质量过滤 + 打分排序；全被过滤时带说明重生成一次，仍不行跳过报错。
+    let quality = filterReplyCandidates(candidates);
+    if (!quality.kept.length) {
+      const reasons = [...new Set(quality.rejected)].join('、') || '质量不合格';
+      bridgeSend('XEE_LOG', { line: `回复质量过滤掉全部候选（${reasons}），带说明重生成一次` });
+      const note = `\n\n【质量要求】上一轮候选全部不合格（${reasons}）。请重新生成：字数必须在 ${replyCharsRange().min} 到 ${replyCharsRange().max} 字之间，不要链接、广告词、求互关话术，不要与最近发过的回复重复。`;
+      candidates = await generateCandidatesOnceWithRetry(article, template, count, postText, language, note);
+      quality = filterReplyCandidates(candidates);
+      if (!quality.kept.length) {
+        throw new Error(`回复质量过滤后无可用候选（${[...new Set(quality.rejected)].join('、') || '质量不合格'}），跳过本帖`);
+      }
+    }
+    return rankReplyCandidates(quality.kept, postText).slice(0, count);
   }
 
   function containsChineseText(value) {
@@ -3485,6 +3621,10 @@
     const heading = document.createElement('strong');
     heading.className = 'xee-automation-status__heading';
     heading.textContent = '自动化状态';
+    const alert = document.createElement('div');
+    alert.className = 'xee-automation-status__alert';
+    alert.style.cssText = 'color:#dc2626;font-weight:700';
+    alert.hidden = true;
     const counts = document.createElement('div');
     counts.className = 'xee-automation-status__counts';
     counts.setAttribute('aria-label', '本次关注和回复数量');
@@ -3496,7 +3636,7 @@
       createAutomationStatusRow('relation', '一键取关'),
       createAutomationStatusRow('clean', '全自动清理回复'),
     );
-    automationStatusEl.append(heading, counts, rows);
+    automationStatusEl.append(heading, alert, counts, rows);
     document.body.appendChild(automationStatusEl);
     return automationStatusEl;
   }
@@ -3647,7 +3787,7 @@
     const showClean = Boolean(pageAutomation.cleanRepliesFull);
     const showRelation = Boolean(activeRelationFeature())
       || Boolean(relationFlowState && ['loading', 'queued'].includes(String(relationFlowState.phase || '')));
-    if (!showFollow && !showReply && !showRelation && !showClean) {
+    if (!showFollow && !showReply && !showRelation && !showClean && !automationAlertText) {
       automationStatusEl?.remove();
       automationStatusEl = null;
       return;
@@ -3661,6 +3801,11 @@
     const followedCount = Array.isArray(followFlow?.followed) ? followFlow.followed.length : 0;
     const repliedCount = fullReplyRunCount();
     panel.querySelector('.xee-automation-status__counts').textContent = `已关注 ${followedCount} 人 · 已回复 ${repliedCount} 条`;
+    const alertEl = panel.querySelector('.xee-automation-status__alert');
+    if (alertEl) {
+      alertEl.hidden = !automationAlertText;
+      alertEl.textContent = automationAlertText ? `⚠ ${automationAlertText}` : '';
+    }
     const relationRow = panel.querySelector('[data-xee-feature="relation"]');
     const cleanRow = panel.querySelector('[data-xee-feature="clean"]');
     followRow.hidden = !showFollow;
@@ -4463,7 +4608,7 @@
         latestEditor = liveEditorBeforeAi;
       }
       const context = fullReplyPromptContext(article, comments, { requireComments: false });
-      const candidates = await generateCandidates(article, selectedTemplate(), 1, { postTextOverride: context });
+      const candidates = await generateCandidates(article, selectedTemplate(), Math.max(1, Math.min(3, Number(settings.aiReplyCount) || 1)), { postTextOverride: context });
       const candidate = String(candidates?.[0] || '').trim();
       if (!candidate) throw new Error('AI 没有返回可用的回复草稿');
       if (automatic && replyNeedsChineseTranslation(candidate)) {
@@ -4645,6 +4790,7 @@
       }
       const result = await bumpDaily('reply', tweetId);
       if (!result?.ok) throw new Error(result?.error || '每日回复统计更新失败');
+      rememberSentReply(replyText);
       track.pending = false;
       track.counted = true;
       bridgeSend('XEE_LOG', { line: `已确认手动发送自动生成的回复草稿；今日回复计数 +1（帖子 ${tweetId}）` });
@@ -5181,7 +5327,7 @@
     const lo = Number.isFinite(Number(settings.fullReplyIntervalMinSec)) ? Math.max(0, Math.min(3600, Number(settings.fullReplyIntervalMinSec))) : 30;
     const hi = Number.isFinite(Number(settings.fullReplyIntervalMaxSec)) ? Math.max(0, Math.min(3600, Number(settings.fullReplyIntervalMaxSec))) : 120;
     const min = Math.min(lo, hi); const max = Math.max(lo, hi);
-    return Math.round((min + Math.random() * (max - min)) * 1000);
+    return Math.round((min + Math.random() * (max - min)) * 1000 * rateLimitMultiplier);
   }
   // 回复间隔：上一条发送后随机等待，返回还需等待的毫秒数。
   function fullReplyRateLimitWaitMs(now = Date.now()) {
@@ -5192,6 +5338,7 @@
   }
   function noteFullReplyRunSent() {
     try { sessionStorage.setItem(FULL_REPLY_NEXT_AT_KEY, String(Date.now() + fullReplyIntervalMs())); } catch (_) {}
+    publishRuntimeStatus();
     const run = ensureFullReplyRunStarted();
     run.count += 1;
     run.active = true;
@@ -5915,6 +6062,7 @@
         cacheDone(`${tweetId}:reply`, true);
         await requestBridge('XEE_MARK_DONE', { tweetId, kind: 'reply' }, 8000);
       }
+      rememberSentReply(replyText);
       const runSentCount = noteFullReplyRunSent();
       const usedCommentCount = Math.max(comments.length, Number(flow.commentCount) || 0);
       bridgeSend('XEE_LOG', { line: `全自动回复已发送到帖子 ${tweetId}（本次运行第 ${runSentCount} 条）；提示上下文包含 ${usedCommentCount} 条非广告评论` });
@@ -5922,6 +6070,7 @@
       if (pageAutomation.autoReplyFull && flow.likeOrder === 'after' && settings.autoLike) {
         await fullAutoLikeTarget(article, { deferPause: true, flow, skipStepWait: true });
       }
+      if (pageAutomation.autoReplyFull) await maybeFollowAuthorAfterReply(article).catch(() => {});
       // 回复完成并点赞后稍作停留再返回主页，避免动作连贯得不像真人；
       // 等待时长可在设置中调整（默认随机 2-5 秒）。
       const returnDelayMs = randomBetween(
@@ -5950,6 +6099,28 @@
     }
   }
 
+  // 回复后按概率关注作者：找 article 内关注按钮点击，计数走 bumpDaily follow。
+  async function maybeFollowAuthorAfterReply(article) {
+    const percent = Math.max(0, Math.min(100, Number(settings.followAuthorAfterReplyPercent) || 0));
+    if (!percent || Math.random() * 100 >= percent) return;
+    const handle = String(authorHandle(article) || '').replace(/^@/, '');
+    if (!handle || isOwnPost(article) || shouldSkipBlockedAutomation(article, '回复后关注作者')) return;
+    const button = Array.from(article.querySelectorAll('button, [role="button"], a[role="button"]'))
+      .find((node) => isFollowControl(node) && followButtonCanBeClicked(node));
+    if (!button) {
+      bridgeSend('XEE_LOG', { line: `回复后关注作者：帖子内未找到 @${handle} 的关注按钮，跳过` });
+      return;
+    }
+    button.click();
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    if (followButtonIsAlreadyHandled(button) || !button.isConnected) {
+      await recordConfirmedFollow(handle).catch((error) => {
+        bridgeSend('XEE_LOG', { line: `回复后已关注作者 @${handle}，但统计更新失败：${error.message || String(error)}` });
+      });
+      bridgeSend('XEE_LOG', { line: `回复后自动关注作者 @${handle}（概率 ${percent}%）` });
+    }
+  }
+
   function dailyReplyLimitValue() {
     const raw = Number(settings.dailyReplyLimit);
     return Number.isFinite(raw) && raw >= 1 ? Math.min(2000, Math.floor(raw)) : 50;
@@ -5961,6 +6132,19 @@
   }
 
   let replyLimitNoticeAt = 0;
+
+  // 选帖评分：热度 velocity 高、发布时间新、评论数少者优先。
+  function articleReplyPriority(article) {
+    const tweetId = getTweetId(article);
+    const data = tweetDataStore.get(String(tweetId || '')) || getTweetDataForArticle(article, tweetId);
+    const heat = computeHeat(data);
+    const velocity = heat && Number.isFinite(heat.velocity) ? heat.velocity
+      : heat && Number.isFinite(heat.averageVelocity) ? heat.averageVelocity : 0;
+    const createdMs = Date.parse(String(data?.createdAt || ''));
+    const ageHours = Number.isFinite(createdMs) ? Math.max(0, (Date.now() - createdMs) / 3600000) : 24;
+    const replies = Number(data?.replies || 0);
+    return Math.log10(velocity + 1) * 30 + Math.max(0, 24 - ageHours) - Math.min(100, replies) * 0.2;
+  }
 
   async function processFullAutoReply() {
     automationHeartbeat('reply');
@@ -6074,6 +6258,12 @@
         continue;
       }
       eligibleArticles += 1;
+      eligibleCandidates.push({ article, tweetId, score: articleReplyPriority(article) });
+    }
+    // 按热度/新帖/评论少排序后逐个核对是否已处理，取最高分未处理帖。
+    eligibleCandidates.sort((a, b) => b.score - a.score);
+    for (const { article, tweetId } of eligibleCandidates) {
+      automationHeartbeat('reply');
       const [replyDone, draftDone] = await Promise.all([isDone(tweetId, 'reply'), isDone(tweetId, 'draft')]);
       if (replyDone || draftDone) {
         alreadyHandledArticles += 1;
@@ -8890,6 +9080,7 @@
       state.failures = 0;
       state.lastError = '';
       state.nextAllowedAt = 0;
+      if (result?.worked) noteAutomationSuccess();
       state.state = result?.state || (result?.worked ? 'idle' : 'waiting');
       return { ran: true, worked: Boolean(result?.worked), state: state.state };
     } catch (error) {
@@ -8909,11 +9100,58 @@
     updateAutomationStatus();
   }
 
+  // 定时开关：时段内自动开启全自动回复+关注，时段外自动停止（支持跨夜）。
+  let lastScheduleCheckAt = 0;
+  function scheduleWindowActive(now = new Date()) {
+    const parse = (value, fallback) => {
+      const match = String(value || '').match(/^(\d{1,2}):(\d{2})$/);
+      if (!match) return fallback;
+      return Math.min(23, Number(match[1])) * 60 + Math.min(59, Number(match[2]));
+    };
+    const start = parse(settings.scheduleStart, 9 * 60);
+    const end = parse(settings.scheduleEnd, 23 * 60);
+    const current = now.getHours() * 60 + now.getMinutes();
+    if (start === end) return true;
+    return start < end ? current >= start && current < end : current >= start || current < end;
+  }
+  function checkScheduleAutomation() {
+    if (!settings.scheduleEnabled) return;
+    const now = Date.now();
+    if (now - lastScheduleCheckAt < 20000) return;
+    lastScheduleCheckAt = now;
+    const active = scheduleWindowActive();
+    if (active && !(pageAutomation.autoReplyFull && pageAutomation.autoFollowFull)) {
+      bridgeSend('XEE_LOG', { line: `定时开关：进入 ${settings.scheduleStart}–${settings.scheduleEnd} 时段，自动开启全自动回复+全自动关注` });
+      bridgeSend('XEE_PAGE_AUTOMATION_SET', { status: { autoReplyFull: true, autoFollowFull: true } });
+    } else if (!active && (pageAutomation.autoReplyFull || pageAutomation.autoFollowFull)) {
+      bridgeSend('XEE_LOG', { line: `定时开关：已到 ${settings.scheduleEnd}，自动停止全自动回复+全自动关注` });
+      bridgeSend('XEE_PAGE_AUTOMATION_SET', { status: { autoReplyFull: false, autoFollowFull: false } });
+    }
+  }
+  // 卡死自恢复：开关开着但超过 5 分钟无心跳则刷新页面，10 分钟内最多 1 次防循环。
+  function checkStuckReload(now = Date.now()) {
+    const anyOn = pageAutomation.autoReplyFull || pageAutomation.autoFollowFull
+      || pageAutomation.unfollowNonBlueV || pageAutomation.followBlueFollowers || pageAutomation.cleanRepliesFull;
+    if (!anyOn) return;
+    const lock = automationScheduler.lock;
+    if (!lock) return; // 没在跑不算卡死，避免刚启用时拿旧心跳误刷新
+    const lastBeat = Number(automationFeatureState(lock.owner)?.lastHeartbeatAt || lock.acquiredAt || 0);
+    if (!lastBeat || now - lastBeat < 5 * 60 * 1000) return;
+    let lastReloadAt = 0;
+    try { lastReloadAt = Number(sessionStorage.getItem('xee-stuck-reload-at-v1')) || 0; } catch (_) {}
+    if (now - lastReloadAt < 10 * 60 * 1000) return;
+    try { sessionStorage.setItem('xee-stuck-reload-at-v1', String(now)); } catch (_) {}
+    bridgeSend('XEE_LOG', { line: '卡死自恢复：自动化超过 5 分钟无心跳，刷新页面恢复' });
+    location.reload();
+  }
+
   async function automationTick() {
     try {
       const now = Date.now();
       // 看门狗先行：锁被占时也要检查是否卡住，不能直接 return 跳过。
       checkAutomationWatchdog(now);
+      checkScheduleAutomation();
+      checkStuckReload(now);
       safeUpdateAutomationStatus();
       if (!document.body) return;
       // 功能刚开启、正在等新设置同步时不抢跑，避免用旧设置建队列/扫帖。

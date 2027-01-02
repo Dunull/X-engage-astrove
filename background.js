@@ -59,6 +59,12 @@ const DEFAULT_SETTINGS = {
   cleanReplyDailyMax: 80,
   cleanReplyIntervalMinSec: 3,
   cleanReplyIntervalMaxSec: 20,
+  scheduleEnabled: false,
+  scheduleStart: '09:00',
+  scheduleEnd: '23:00',
+  minHeatPerHour: 0,
+  blockedKeywords: '',
+  followAuthorAfterReplyPercent: 0,
   fullReplyExclude: ['non-blue', 'text-only', 'image-only', 'mutual'],
   afterReplyLikeWaitMinMs: 2000,
   afterReplyLikeWaitMaxMs: 5000,
@@ -350,7 +356,7 @@ async function handlePageAutomationRequest(message, sender) {
   const tabId = requirePageAutomationTab(sender);
   const action = String(message?.action || 'get');
   const feature = String(message?.feature || '');
-  if (!['get', 'toggle', 'stop'].includes(action)) throw new Error('无效的本页自动化操作');
+  if (!['get', 'toggle', 'stop', 'set'].includes(action)) throw new Error('无效的本页自动化操作');
   if (action !== 'get' && !PAGE_AUTOMATION_FEATURES.has(feature)) throw new Error('无效的本页自动化功能');
 
   return queuePageAutomationTask(async () => {
@@ -364,6 +370,22 @@ async function handlePageAutomationRequest(message, sender) {
       status.autoReplyFull = false;
       allStates[tabKey] = status;
       await ext.storage.session.set({ [PAGE_AUTOMATION_STORAGE_KEY]: allStates });
+    }
+    if (action === 'set') {
+      // 定时开关批量设置：时段内开全自动回复+关注，时段外关两者。
+      const patch = message?.status && typeof message.status === 'object' ? message.status : {};
+      for (const key of PAGE_AUTOMATION_FEATURES) {
+        if (typeof patch[key] === 'boolean') status[key] = patch[key];
+      }
+      if (status.autoReplyFull || status.autoFollowFull) {
+        status.unfollowNonBlueV = false;
+        status.followBlueFollowers = false;
+        status.cleanRepliesFull = false;
+      }
+      if (!Object.values(status).some(Boolean)) delete allStates[tabKey];
+      else allStates[tabKey] = status;
+      await ext.storage.session.set({ [PAGE_AUTOMATION_STORAGE_KEY]: allStates });
+      return { ok: true, status };
     }
     if (action === 'stop') {
       status[feature] = false;
@@ -426,7 +448,7 @@ function formatLastAiRequest(value) {
 }
 
 async function getStatus() {
-  const local = await ext.storage.local.get(['daily', 'lastAiReq', 'lastAiResp', 'lastAiName', 'logs', 'followCooldownUntil']);
+  const local = await ext.storage.local.get(['daily', 'dailyHistory', 'xeeRuntimeStatus', 'lastAiReq', 'lastAiResp', 'lastAiName', 'logs', 'followCooldownUntil']);
   const normalizedAiRequest = normalizeLastAiRequest(local.lastAiReq);
   if (normalizedAiRequest && normalizedAiRequest !== local.lastAiReq) {
     await ext.storage.local.set({ lastAiReq: normalizedAiRequest });
@@ -455,6 +477,8 @@ async function getStatus() {
     lastAiResp: local.lastAiResp || '',
     lastAiName: local.lastAiName || '',
     logs: local.logs || [],
+    dailyHistory: local.dailyHistory && typeof local.dailyHistory === 'object' ? local.dailyHistory : {},
+    runtimeStatus: local.xeeRuntimeStatus && typeof local.xeeRuntimeStatus === 'object' ? local.xeeRuntimeStatus : {},
   };
 }
 
@@ -529,8 +553,9 @@ async function bumpDaily(kind, tweetId, targetId = '') {
     if (!validTweetId(tweetId)) throw new Error('无效的帖子 ID');
   }
   return queueDailyMutation(async () => {
-    const { daily } = await ext.storage.local.get(['daily']);
+    const { daily, dailyHistory } = await ext.storage.local.get(['daily', 'dailyHistory']);
     const d = daily && daily.date === todayKey() ? daily : createDailyRecord();
+    const before = { reply: d.replyCount || 0, draft: d.draftCount || 0, like: d.likeCount || 0, follow: d.followCount || 0, delete: d.deleteCount || 0 };
     if (kind === 'reply') d.replyCount = (d.replyCount || 0) + 1;
     if (kind === 'draft') d.draftCount = (d.draftCount || 0) + 1;
     if (kind === 'like') d.likeCount = (d.likeCount || 0) + 1;
@@ -550,7 +575,19 @@ async function bumpDaily(kind, tweetId, targetId = '') {
       d.done[tweetId] = previous && typeof previous === 'object' ? previous : (previous ? { done: true } : {});
       d.done[tweetId][kind || 'done'] = true;
     }
-    await ext.storage.local.set({ daily: d });
+    // 同步写近 14 天历史（数据统计页用），只记实际增量，关注去重不重复计。
+    const history = dailyHistory && typeof dailyHistory === 'object' ? { ...dailyHistory } : {};
+    const today = history[d.date] && typeof history[d.date] === 'object'
+      ? { reply: 0, draft: 0, like: 0, follow: 0, delete: 0, ...history[d.date] }
+      : { reply: 0, draft: 0, like: 0, follow: 0, delete: 0 };
+    today.reply += Math.max(0, (d.replyCount || 0) - before.reply);
+    today.draft += Math.max(0, (d.draftCount || 0) - before.draft);
+    today.like += Math.max(0, (d.likeCount || 0) - before.like);
+    today.follow += Math.max(0, (d.followCount || 0) - before.follow);
+    today.delete += Math.max(0, (d.deleteCount || 0) - before.delete);
+    history[d.date] = today;
+    for (const key of Object.keys(history).sort().slice(0, -14)) delete history[key];
+    await ext.storage.local.set({ daily: d, dailyHistory: history });
     return d;
   });
 }
@@ -950,9 +987,10 @@ ext.tabs.onUpdated.addListener((tabId, changeInfo) => {
 ext.runtime.onMessage.addListener((message, sender, sendResponse) => {
   (async () => {
     try {
-      if (message.type === 'XEE_GET_PAGE_AUTOMATION' || message.type === 'XEE_TOGGLE_PAGE_AUTOMATION' || message.type === 'XEE_STOP_PAGE_AUTOMATION') {
+      if (message.type === 'XEE_GET_PAGE_AUTOMATION' || message.type === 'XEE_TOGGLE_PAGE_AUTOMATION' || message.type === 'XEE_STOP_PAGE_AUTOMATION' || message.type === 'XEE_SET_PAGE_AUTOMATION') {
         const action = message.type === 'XEE_TOGGLE_PAGE_AUTOMATION' ? 'toggle'
-          : message.type === 'XEE_STOP_PAGE_AUTOMATION' ? 'stop' : 'get';
+          : message.type === 'XEE_STOP_PAGE_AUTOMATION' ? 'stop'
+            : message.type === 'XEE_SET_PAGE_AUTOMATION' ? 'set' : 'get';
         sendResponse(await handlePageAutomationRequest({ ...message, action }, sender));
       } else if (message.type === 'XEE_GET_SETTINGS') {
         sendResponse({ ok: true, settings: await getSettings() });
@@ -1013,6 +1051,13 @@ ext.runtime.onMessage.addListener((message, sender, sendResponse) => {
           await recordLastAiRequest(request);
         }
         if (message.stage === 'response') await ext.storage.local.set({ lastAiName: String(message.name || 'AI').slice(0, 50), lastAiResp: text });
+        sendResponse({ ok: true });
+      } else if (message.type === 'XEE_RUNTIME_STATUS') {
+        await ext.storage.local.set({ xeeRuntimeStatus: {
+          nextReplyAt: Number(message.nextReplyAt) || 0,
+          alert: String(message.alert || '').slice(0, 300),
+          updatedAt: Date.now(),
+        } });
         sendResponse({ ok: true });
       } else if (message.type === 'XEE_LOG') {
         await appendLog(String(message.line || '').slice(0, 500));
