@@ -57,6 +57,7 @@ const DEFAULT_SETTINGS = {
   cleanReplyDaysAgo: 3,
   cleanReplyIncludeNested: false,
   cleanReplyDailyMax: 80,
+  cleanReplyMaxChars: 50,
   cleanReplyIntervalMinSec: 3,
   cleanReplyIntervalMaxSec: 20,
   scheduleEnabled: false,

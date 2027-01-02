@@ -42,6 +42,7 @@ const DEFAULTS = {
   cleanReplyDaysAgo: 3,
   cleanReplyIncludeNested: false,
   cleanReplyDailyMax: 80,
+  cleanReplyMaxChars: 50,
   cleanReplyIntervalMinSec: 3,
   cleanReplyIntervalMaxSec: 20,
   scheduleEnabled: false,
@@ -396,6 +397,7 @@ function fillForm({ markLoaded = true } = {}) {
   setValue('full-reply-interval-max', settings.fullReplyIntervalMaxSec);
   setValue('clean-reply-days-ago', settings.cleanReplyDaysAgo);
   setValue('clean-reply-daily-max', settings.cleanReplyDailyMax);
+  setValue('clean-reply-max-chars', settings.cleanReplyMaxChars);
   setValue('clean-reply-include-nested', settings.cleanReplyIncludeNested === true);
   setValue('clean-reply-interval-min', settings.cleanReplyIntervalMinSec);
   setValue('clean-reply-interval-max', settings.cleanReplyIntervalMaxSec);
@@ -662,6 +664,7 @@ function buildAutomationPatch() {
     fullReplyIntervalMaxSec: Math.max(0, Math.min(3600, number('full-reply-interval-max', 120))),
     cleanReplyDaysAgo: Math.max(0, Math.min(3650, Math.round(number('clean-reply-days-ago', 3)))),
     cleanReplyDailyMax: Math.max(1, Math.min(2000, Math.round(number('clean-reply-daily-max', 80)))),
+    cleanReplyMaxChars: Math.max(0, Math.min(10000, Math.round(number('clean-reply-max-chars', 50)))),
     cleanReplyIncludeNested: $('clean-reply-include-nested').checked,
     cleanReplyIntervalMinSec: Math.max(0, Math.min(3600, number('clean-reply-interval-min', 3))),
     cleanReplyIntervalMaxSec: Math.max(0, Math.min(3600, number('clean-reply-interval-max', 20))),
@@ -762,6 +765,7 @@ const SETTING_TOOLTIPS = {
   'own-handles': '自己的 X 用户名，多个用逗号分隔，避免回复自己',
   'blocked-user-ids': '屏蔽名单里的用户不会被自动回复/关注',
   'clean-reply-days-ago': '清理多少天以前的自己的回复',
+  'clean-reply-max-chars': '只清理字数少于这个数的回复，填 0 表示不限字数',
   'clean-reply-daily-max': '每天最多清理几条，达到后自动停止',
   'clean-reply-interval-min': '每删一条后随机等待的间隔下限（秒）',
   'clean-reply-interval-max': '每删一条后随机等待的间隔上限（秒）',
@@ -902,7 +906,7 @@ function onSettingChanged(id, group, immediate) {
 
 const AUTO_SAVE_GROUPS = {
   ai: ['ai-provider', 'ai-model', 'ai-count', 'ai-max-chars-min', 'ai-max-chars-max', 'ai-base-url', 'ollama-url', 'ollama-model', 'ai-key', 'system-prompt', 'prompt-template', 'prompt-text', 'temporary-chat'],
-  automation: ['auto-like', 'auto-draft', 'reply-language-mode', 'reply-post-language-auto', 'reply-post-language-en', 'reply-post-language-zh', 'reply-post-language-ja', 'follow-region-zh', 'follow-region-ja', 'follow-region-en', 'daily-like-limit', 'daily-reply-limit', 'full-reply-interval-min', 'full-reply-interval-max', 'full-reply-exclude-blue', 'full-reply-exclude-text-only', 'full-reply-exclude-image-only', 'full-reply-exclude-mutual', 'own-handles', 'blocked-user-ids', 'enter-min', 'enter-max', 'after-reply-like-min', 'after-reply-like-max', 'humanize-actions', 'human-action-min', 'human-action-max', 'human-pause-min', 'human-pause-max', 'human-idle-min', 'human-idle-max', 'auto-follow', 'follow-max-followers', 'follow-max-following', 'follow-min-ratio', 'follow-interval', 'follow-cooldown-min', 'follow-cooldown-max', 'unfollow-max-per-run', 'clean-reply-days-ago', 'clean-reply-daily-max', 'clean-reply-include-nested', 'clean-reply-interval-min', 'clean-reply-interval-max', 'min-heat-per-hour', 'blocked-keywords', 'follow-author-percent', 'schedule-enabled', 'schedule-start', 'schedule-end'],
+  automation: ['auto-like', 'auto-draft', 'reply-language-mode', 'reply-post-language-auto', 'reply-post-language-en', 'reply-post-language-zh', 'reply-post-language-ja', 'follow-region-zh', 'follow-region-ja', 'follow-region-en', 'daily-like-limit', 'daily-reply-limit', 'full-reply-interval-min', 'full-reply-interval-max', 'full-reply-exclude-blue', 'full-reply-exclude-text-only', 'full-reply-exclude-image-only', 'full-reply-exclude-mutual', 'own-handles', 'blocked-user-ids', 'enter-min', 'enter-max', 'after-reply-like-min', 'after-reply-like-max', 'humanize-actions', 'human-action-min', 'human-action-max', 'human-pause-min', 'human-pause-max', 'human-idle-min', 'human-idle-max', 'auto-follow', 'follow-max-followers', 'follow-max-following', 'follow-min-ratio', 'follow-interval', 'follow-cooldown-min', 'follow-cooldown-max', 'unfollow-max-per-run', 'clean-reply-days-ago', 'clean-reply-daily-max', 'clean-reply-max-chars', 'clean-reply-include-nested', 'clean-reply-interval-min', 'clean-reply-interval-max', 'min-heat-per-hour', 'blocked-keywords', 'follow-author-percent', 'schedule-enabled', 'schedule-start', 'schedule-end'],
   display: ['theme-mode', 'font-scale', 'leaderboard-enabled', 'leaderboard-count', 'stalled-threshold', 'trending-threshold', 'viral-threshold', 'high-reply-rate', 'high-retweet-rate', 'high-like-rate', 'badge-icon-enabled'],
 };
 

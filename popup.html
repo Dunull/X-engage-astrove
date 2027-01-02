@@ -80,6 +80,7 @@
 
         <div class="field-grid three-fields">
           <label class="field"><span>清理多少天前的</span><span class="range-input"><input id="clean-reply-days-ago" type="number" min="0" max="3650" step="1"><span class="range-unit" aria-hidden="true">天</span></span></label>
+          <label class="field"><span>清理字数以下</span><span class="range-input"><input id="clean-reply-max-chars" type="number" min="0" max="10000" step="1"><span class="range-unit" aria-hidden="true">字</span></span></label>
           <label class="field"><span>每天最多清理</span><span class="range-input"><input id="clean-reply-daily-max" type="number" min="1" max="2000" step="1"><span class="range-unit" aria-hidden="true">条</span></span></label>
         </div>
         <div class="field range-field"><span>删除间隔</span><small class="range-hint">每删一条后随机等待这么久再删下一条</small><div class="range-pair"><span class="range-input"><input id="clean-reply-interval-min" type="number" min="0" max="3600" step="any" aria-label="删除间隔下限"><span class="range-unit" aria-hidden="true">秒</span></span><span class="range-wave" aria-hidden="true">~</span><span class="range-input"><input id="clean-reply-interval-max" type="number" min="0" max="3600" step="any" aria-label="删除间隔上限"><span class="range-unit" aria-hidden="true">秒</span></span></div></div>

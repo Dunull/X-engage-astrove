@@ -47,6 +47,7 @@
     cleanReplyDaysAgo: 3,
     cleanReplyIncludeNested: false,
     cleanReplyDailyMax: 80,
+  cleanReplyMaxChars: 50,
   cleanReplyIntervalMinSec: 3,
   cleanReplyIntervalMaxSec: 20,
   scheduleEnabled: false,
@@ -8954,6 +8955,7 @@
       daysAgo: Number.isFinite(days) && days >= 0 ? Math.min(3650, Math.floor(days)) : 3,
       dailyMax: Number.isFinite(dailyMax) && dailyMax >= 1 ? Math.min(2000, Math.floor(dailyMax)) : 80,
       includeNested: settings.cleanReplyIncludeNested === true,
+      maxChars: Number.isFinite(Number(settings.cleanReplyMaxChars)) ? Math.max(0, Math.min(10000, Math.floor(Number(settings.cleanReplyMaxChars)))) : 50,
       intervalMinSec: Number.isFinite(Number(settings.cleanReplyIntervalMinSec)) ? Math.max(0, Math.min(3600, Number(settings.cleanReplyIntervalMinSec))) : 3,
       intervalMaxSec: Number.isFinite(Number(settings.cleanReplyIntervalMaxSec)) ? Math.max(0, Math.min(3600, Number(settings.cleanReplyIntervalMaxSec))) : 20,
     };
@@ -8991,7 +8993,7 @@
     return true;
   }
   async function processCleanReplies() {
-    const { daysAgo, dailyMax, includeNested, intervalMinSec, intervalMaxSec } = cleanReplySettings();
+    const { daysAgo, dailyMax, includeNested, maxChars, intervalMinSec, intervalMaxSec } = cleanReplySettings();
     const daily = cleanReplyDailyRecord();
     if (daily.count >= dailyMax) {
       bridgeSend('XEE_LOG', { line: `全自动清理回复已达每天上限 ${dailyMax} 条，停止` });
@@ -9019,6 +9021,10 @@
       const isNested = Boolean(data?.replyToTweetId && data?.conversationId
         && String(data.replyToTweetId) !== String(data.conversationId));
       if (!includeNested && (isNested || !data?.replyToTweetId)) continue;
+      if (maxChars > 0) {
+        const replyText = String(data?.text || getPostText(article) || '').trim();
+        if ([...replyText].length >= maxChars) continue;
+      }
       setAutomationStep('clean', 3);
       const deleted = await deleteOwnReplyArticle(article);
       if (!deleted) return { worked: false, state: 'waiting', error: '未找到删除菜单，已暂停清理' };
