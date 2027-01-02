@@ -66,3 +66,14 @@ test('scan priority, stuck reload, log filter, search, fast render', () => {
   assert.match(popup, /settings-search/);
   assert.match(popup, /fillForm\(\{ markLoaded: false \}\)/);
 });
+
+test('human typo is wired into full-auto reply path', () => {
+  const src = read('content.js');
+  assert.match(src, /function maybeHumanTypo/);
+  // 定义之外必须有调用点，否则设置项是死代码（2027-01-02 实查漏接）。
+  const calls = src.match(/maybeHumanTypo\(String\(candidates/g) || [];
+  assert.equal(calls.length, 1);
+  for (const f of ['popup.js', 'background.js', 'content.js']) {
+    assert.match(read(f), /humanTypoPercent: 2/, f);
+  }
+});

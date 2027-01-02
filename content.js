@@ -5978,7 +5978,8 @@
         automationHeartbeat('reply');
         const candidates = await generateCandidates(article, selectedTemplate(), 1, { postTextOverride: context });
         automationHeartbeat('reply');
-        replyText = String(candidates?.[0] || '').trim();
+        // 模拟真人输入错误只作用于全自动发送路径；手动候选/草稿不改，用户检查时看到的就是原文。
+        replyText = maybeHumanTypo(String(candidates?.[0] || '').trim());
         if (!replyText) throw new Error('AI 没有返回可用的回复内容');
         if (replyNeedsChineseTranslation(replyText)) {
           try {
