@@ -1075,18 +1075,46 @@ document.addEventListener('visibilitychange', () => {
 function renderDailyHistory(history) {
   const host = $('daily-history-list');
   if (!host) return;
-  const rows = [];
-  const maxTotal = Math.max(1, ...Object.values(history).map((d) => (d.reply || 0) + (d.like || 0) + (d.follow || 0) + (d.delete || 0)));
+  const series = [
+    { key: 'reply', label: '回复', color: '#a855f7' },
+    { key: 'like', label: '点赞', color: '#f472b6' },
+    { key: 'follow', label: '关注', color: '#34d399' },
+    { key: 'delete', label: '删除', color: '#f87171' },
+  ];
+  const days = [];
   for (let offset = 6; offset >= 0; offset -= 1) {
     const date = new Date(Date.now() - offset * 86400000);
     const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-    const d = history[key] || {};
-    const total = (d.reply || 0) + (d.like || 0) + (d.follow || 0) + (d.delete || 0);
-    const bar = '█'.repeat(Math.round((total / maxTotal) * 12));
-    rows.push(`${key.slice(5)} 回复${d.reply || 0} 点赞${d.like || 0} 关注${d.follow || 0} 删除${d.delete || 0} ${bar}`);
+    days.push({ label: key.slice(5), data: history[key] || {} });
   }
-  host.textContent = rows.join('\n');
-  host.style.whiteSpace = 'pre-line';
+  const max = Math.max(1, ...days.flatMap((d) => series.map((s) => Number(d.data[s.key]) || 0)));
+  const W = 320; const H = 130; const padL = 26; const padR = 8; const padT = 10; const padB = 20;
+  const x = (i) => padL + (i * (W - padL - padR)) / 6;
+  const y = (v) => padT + (1 - v / max) * (H - padT - padB);
+  let svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="近7天数据折线图">`;
+  for (let g = 0; g <= 2; g += 1) {
+    const v = Math.round((max * g) / 2); const gy = y(v);
+    svg += `<line x1="${padL}" y1="${gy}" x2="${W - padR}" y2="${gy}" stroke="currentColor" opacity="0.15"/>`;
+    svg += `<text x="${padL - 4}" y="${gy + 3}" font-size="8" text-anchor="end" fill="currentColor" opacity="0.6">${v}</text>`;
+  }
+  days.forEach((d, i) => {
+    svg += `<text x="${x(i)}" y="${H - 6}" font-size="8" text-anchor="middle" fill="currentColor" opacity="0.6">${d.label}</text>`;
+  });
+  for (const s of series) {
+    const pts = days.map((d, i) => `${x(i)},${y(Number(d.data[s.key]) || 0)}`).join(' ');
+    svg += `<polyline points="${pts}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+    days.forEach((d, i) => {
+      const v = Number(d.data[s.key]) || 0;
+      svg += `<circle cx="${x(i)}" cy="${y(v)}" r="2.6" fill="${s.color}"><title>${d.label} ${s.label} ${v}</title></circle>`;
+    });
+  }
+  svg += '</svg>';
+  const legend = series.map((s) => {
+    const total = days.reduce((sum, d) => sum + (Number(d.data[s.key]) || 0), 0);
+    return `<span style="display:inline-flex;align-items:center;gap:4px;margin-right:10px"><i style="width:14px;height:3px;border-radius:2px;background:${s.color};display:inline-block"></i>${s.label} ${total}</span>`;
+  }).join('');
+  host.innerHTML = `${svg}<div style="font-size:11px;margin-top:2px">${legend}</div>`;
+  host.style.whiteSpace = 'normal';
 }
 
 // 设置档与导出/导入：不含 API Key。
