@@ -6220,6 +6220,7 @@
 
     let visibleArticles = 0;
     let eligibleArticles = 0;
+    const eligibleCandidates = [];
     let alreadyHandledArticles = 0;
     const skipReasons = {};
     const noteSkip = (tweetId, reason, { log = true } = {}) => {
