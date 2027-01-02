@@ -49,7 +49,7 @@ test('daily history, profiles, export/import, alert, quota', () => {
   assert.match(popup, /settingsProfiles/);
   assert.match(popup, /settingsWithoutKey/);
   assert.match(popup, /renderDailyHistory/);
-  assert.match(popup, /overview-remaining-quota/);
+  assert.doesNotMatch(popup, /overview-remaining-quota/);
   assert.match(popup, /overview-next-reply/);
   assert.match(read('content.js'), /rateLimitMultiplier/);
   assert.match(read('content.js'), /连续失败/);

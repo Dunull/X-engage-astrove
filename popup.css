@@ -491,3 +491,8 @@ input:focus,textarea:focus,select:focus{border-color:#c9a3e8;box-shadow:0 0 0 3p
 .stat-grid{grid-template-columns:1fr 1fr 1fr}
 .field>.range-input{position:relative;display:flex;align-items:center}
 .field>.range-input input{flex:1;min-width:0;width:100%}
+
+.settings-search-field{margin:8px 12px 2px}
+.settings-search-field input[type="search"]{width:100%;box-sizing:border-box;min-height:32px;padding:6px 12px;border:1px solid #efe3ee;border-radius:11px;background:#fffafd;font:inherit;color:inherit;outline:none}
+input[type="time"]{min-height:30px;padding:5px 9px;border:1px solid #efe3ee;border-radius:11px;background:#fffafd;font:inherit;color:inherit;text-align:center;box-sizing:border-box}
+:root[data-theme="dark"] .settings-search-field input[type="search"],:root[data-theme="dark"] input[type="time"]{border-color:rgba(255,255,255,.14);background:rgba(255,255,255,.06);color:#eeeaf2;color-scheme:dark}

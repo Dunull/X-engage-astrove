@@ -990,17 +990,14 @@ async function refreshStatus() {
     const response = await sendMessage({ type: 'XEE_GET_STATUS' });
     if (!response?.ok) throw new Error(response?.error || '状态读取失败');
     const status = response.status || {};
-    $('reply-count').textContent = String(status.replyCount || 0);
+    $('reply-count').textContent = `${status.replyCount || 0}/${Number(settings.dailyReplyLimit) || 100}`;
     $('draft-count').textContent = String(status.draftCount || 0);
-    $('delete-count').textContent = String(status.deleteCount || 0);
-    $('like-count').textContent = String(status.likeCount || 0);
+    $('delete-count').textContent = `${status.deleteCount || 0}/${Number(settings.cleanReplyDailyMax) || 80}`;
+    $('like-count').textContent = `${status.likeCount || 0}/${Number(settings.dailyLikeLimit) || 100}`;
     $('follow-count').textContent = String(status.followCount || 0);
     followCooldownUntil = Math.max(followCooldownUntil, Number(status.followCooldownUntil) || 0);
     renderFollowCooldown();
     renderDailyHistory(status.dailyHistory || {});
-    const replyLeft = Math.max(0, (Number(settings.dailyReplyLimit) || 100) - (status.replyCount || 0));
-    const likeLeft = Math.max(0, (Number(settings.dailyLikeLimit) || 100) - (status.likeCount || 0));
-    $('overview-remaining-quota').textContent = `回复剩 ${replyLeft} · 点赞剩 ${likeLeft} · 关注无上限`;
     const nextReplyAt = Number(status.runtimeStatus?.nextReplyAt) || 0;
     $('overview-next-reply').textContent = nextReplyAt > Date.now()
       ? new Date(nextReplyAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
